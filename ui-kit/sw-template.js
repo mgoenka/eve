@@ -7,6 +7,10 @@
  *    cache in the background. A deploy is picked up immediately on a quick network; the app opens offline.
  *    Only navigations to the app shell ('/', '/index.html' and extensionless SPA routes) refresh the cached shell;
  *    a navigation to a separate page such as /pitch.html is network-first under its own URL and never replaces it.
+ *    A navigation with a query string (a shared ?join= / ?t= link, whose page the server gives that link's title and
+ *    preview tags) is served as usual but never stored as the shell, so later visits don't open with its title.
+ *  - The stale-while-revalidate cache is trimmed to the newest MAX_RUNTIME_ENTRIES files (every distinct URL, query
+ *    strings included, was kept until the next deploy).
  *  - Same-origin GET assets: hashed /assets/* cache-first (immutable), everything else stale-while-revalidate.
  *  - NEVER cached: non-GET, cross-origin, /api, /socket.io, auth/login/oauth/session paths, requests with
  *    credentials headers, Range requests, and responses that are not plain 200 OK or say no-store/private.
@@ -19,6 +23,7 @@ const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 const PRECACHE = [/* __MG_PRECACHE__ */ '/', '/index.html'];
 const SHELL_URL = '/index.html';
 const NAV_TIMEOUT_MS = 800;
+const MAX_RUNTIME_ENTRIES = 300;
 
 // Paths that must always go to the network and never be stored.
 const NEVER_CACHE = [
@@ -62,15 +67,29 @@ function cacheable(response) {
   return true;
 }
 
-async function put(request, response) {
+let putsSinceTrim = 0;
+async function put(request, response, trim) {
   if (!cacheable(response)) return;
   const cache = await caches.open(CACHE_NAME);
   await cache.put(request, response);
+  if (trim && ++putsSinceTrim >= 20) {
+    putsSinceTrim = 0;
+    await trimRuntime(cache);
+  }
+}
+
+/** Drops the oldest runtime entries (keys() is in insertion order) beyond MAX_RUNTIME_ENTRIES; precached files stay. */
+async function trimRuntime(cache) {
+  const keep = new Set(PRECACHE.map((u) => new URL(u, self.location.origin).href));
+  const runtime = (await cache.keys()).filter((r) => !keep.has(r.url) && !new URL(r.url).pathname.startsWith('/assets/'));
+  const extra = runtime.length - MAX_RUNTIME_ENTRIES;
+  for (let i = 0; i < extra; i++) await cache.delete(runtime[i]);
 }
 
 async function networkFirstNavigation(event, request) {
+  const storeShell = !new URL(request.url).search;
   const network = fetch(request).then((response) => {
-    if (cacheable(response)) {
+    if (storeShell && cacheable(response)) {
       const copy = response.clone();
       caches.open(CACHE_NAME).then((c) => c.put(SHELL_URL, copy)).catch(() => {});
     }
@@ -118,7 +137,7 @@ async function staleWhileRevalidate(event, request) {
   const cached = await caches.match(request);
   const network = fetch(request)
     .then((response) => {
-      put(request, response.clone()).catch(() => {});
+      put(request, response.clone(), true).catch(() => {});
       return response;
     })
     .catch(() => undefined);

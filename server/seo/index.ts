@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 9935b39 2026-11-27T19:06:06Z
+// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION d46fa7b 2026-11-28T20:05:51Z
 // Link previews and crawl hygiene for the apps' Express servers (no dependencies).
 //   import { withPreview, isAssetMiss, safeRoomMap } from "./server/seo/index.ts";
 // - withPreview(html, { title, description, image, url }): the app's index.html with its <title>, meta

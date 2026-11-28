@@ -13,22 +13,29 @@ export function useWakeLock(enabled: boolean): { supported: boolean; active: boo
   useEffect(() => {
     if (!enabled || !supported) return;
     let cancelled = false;
+    // One request at a time: a tab shown again while the first request is still pending would otherwise take a
+    // second lock, and only one of them was ever released (the screen then stayed on after the game).
+    let requesting = false;
     const acquire = async () => {
-      if (document.visibilityState !== 'visible' || sentinel.current) return;
+      if (document.visibilityState !== 'visible' || sentinel.current || requesting) return;
+      requesting = true;
       try {
         const s = await navigator.wakeLock.request('screen');
         if (cancelled) {
-          void s.release();
+          void s.release().catch(() => {});
           return;
         }
         sentinel.current = s;
         setActive(true);
         s.addEventListener('release', () => {
+          if (sentinel.current !== s) return; // an older lock (released by the system) must not clear the new one
           sentinel.current = null;
-          setActive(false);
+          if (!cancelled) setActive(false);
         });
       } catch {
-        setActive(false);
+        if (!cancelled) setActive(false);
+      } finally {
+        requesting = false;
       }
     };
     const onVis = () => {

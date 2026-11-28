@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION 9935b39 2026-11-27T19:06:06Z
+// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION d46fa7b 2026-11-28T20:05:51Z
 /**
  * Backup / sync server: a private-key record store (Firestore, or memory for local runs and tests) and an Express
  * router with rate limits, size caps and one-use link codes. The client is ui-kit/utils/backup.ts; the wire format
@@ -11,8 +11,14 @@
  *
  * Mount it BEFORE any other express.json() on that path (it parses up to LIMITS.bodyBytes itself).
  * Firestore layout (default; Scorer keeps its own top-level names):
- *   mgBackup/{app}/spaces/{sha256(app:key)}             { count, createdAt, lastSeenAt }
- *   mgBackup/{app}/spaces/{id}/records/{recordId}       { kind, updatedAt, deleted, data (JSON string), seq }
+ *   mgBackup/{app}/spaces/{sha256(app:key)}             { count (live records), createdAt, lastSeenAt }
+ *   mgBackup/{app}/spaces/{id}/records/{recordId}       { kind, updatedAt, deleted, data (JSON string), seq[, expireAt] }
+ *
+ * Deletions are kept as tombstones (deleted: true) so devices learn about them on their next pull. Tombstones don't
+ * count toward LIMITS.recordsPerSpace (a list that adds and trims items would otherwise fill the space), and each
+ * one carries expireAt = deletion + TOMBSTONE_TTL_MS (90 days) for a Firestore TTL policy on the collection group
+ * "records" (field expireAt) to purge. A device that stays offline longer than that misses those deletions: it keeps
+ * its own copy of a record deleted elsewhere (nothing is lost, the deletion just doesn't reach it).
  *   mgBackup/{app}/links/{sha256(app-link:code)}        { key, expiresAt, expireAt }   one use, 10 minutes (TTL on expireAt)
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -43,6 +49,9 @@ export interface StoreNames {
 
 export const defaultNames = (app: string): StoreNames => ({ salt: app, spaces: `mgBackup/${app}/spaces`, links: `mgBackup/${app}/links` });
 
+/** Tombstones (deleted records) are kept this long, then purged (memory store: on sync; Firestore: TTL on expireAt). */
+export const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60_000;
+
 /** Pulls start this far before the last answer so writes that were still committing are not missed. */
 const CURSOR_MARGIN_MS = 5_000;
 
@@ -56,7 +65,39 @@ interface Stored {
   deleted: boolean;
   data: string;
   seq: number;
+  /** Tombstones only: when the Firestore TTL policy may delete it. */
+  expireAt?: Date;
 }
+
+type Prior = { deleted: boolean; updatedAt: number } | null;
+
+/**
+ * Which incoming records get written (newest wins, a duplicate id in one push included) and the change in LIVE
+ * records: a new or revived record +1, a live record deleted -1, a tombstone for a record never stored 0.
+ */
+function planWrites(incoming: SyncRecord[], prior: (r: SyncRecord, i: number) => Prior): { writes: number[]; delta: number } {
+  const seen = new Map<string, Prior>();
+  const writes: number[] = [];
+  let delta = 0;
+  incoming.forEach((r, i) => {
+    const cur = seen.has(r.id) ? seen.get(r.id)! : prior(r, i);
+    if (cur && cur.updatedAt > r.updatedAt) return;
+    const live = !r.deleted;
+    delta += (live ? 1 : 0) - (cur && !cur.deleted ? 1 : 0);
+    seen.set(r.id, { deleted: !live, updatedAt: r.updatedAt });
+    writes.push(i);
+  });
+  return { writes, delta };
+}
+
+const storedOf = (r: SyncRecord, seq: number, now: number): Stored => ({
+  kind: r.kind,
+  updatedAt: r.updatedAt,
+  deleted: !!r.deleted,
+  data: JSON.stringify(r.data ?? null),
+  seq,
+  ...(r.deleted ? { expireAt: new Date(now + TOMBSTONE_TTL_MS) } : {}),
+});
 
 const toRecord = (id: string, s: Stored): SyncRecord => ({
   id,
@@ -94,14 +135,17 @@ export function createMemoryStore(): BackupStore {
       const start = Date.now();
       let space = spaces.get(spaceId);
       if (!space) spaces.set(spaceId, (space = new Map()));
-      const added = incoming.filter((r) => !space!.has(r.id)).length;
-      if (space.size + added > LIMITS.recordsPerSpace) throw new SpaceFullError();
-      const base = seqBase();
-      incoming.forEach((r, i) => {
+      // Purge tombstones past the window (Firestore does this with a TTL policy on expireAt).
+      for (const [id, s] of space) if (s.deleted && s.expireAt && s.expireAt.getTime() <= start) space.delete(id);
+      let live = 0;
+      for (const s of space.values()) if (!s.deleted) live++;
+      const { writes, delta } = planWrites(incoming, (r) => {
         const old = space!.get(r.id);
-        if (old && old.updatedAt > r.updatedAt) return;
-        space!.set(r.id, { kind: r.kind, updatedAt: r.updatedAt, deleted: !!r.deleted, data: JSON.stringify(r.data ?? null), seq: base + i });
+        return old ? { deleted: old.deleted, updatedAt: old.updatedAt } : null;
       });
+      if (delta > 0 && live + delta > LIMITS.recordsPerSpace) throw new SpaceFullError();
+      const base = seqBase();
+      for (const i of writes) space.set(incoming[i]!.id, storedOf(incoming[i]!, base + i, start));
       const sent = new Map(incoming.map((r) => [r.id, r.updatedAt]));
       return page([...space.entries()], since, sent, start);
     },
@@ -148,20 +192,34 @@ export function createFirestoreStore(names: StoreNames, projectId?: string): Bac
 
       if (incoming.length) {
         const refs = incoming.map((r) => recs.doc(r.id));
-        const [spaceSnap, ...existing] = await fs.getAll(spaceRef, ...refs);
-        const count = (spaceSnap?.get("count") as number | undefined) ?? 0;
-        const added = existing.filter((s) => !s.exists).length;
-        if (count + added > LIMITS.recordsPerSpace) throw new SpaceFullError();
-        const batch = fs.batch();
-        const base = seqBase();
-        incoming.forEach((r, i) => {
-          const old = existing[i];
-          if (old?.exists && (old.get("updatedAt") as number) > r.updatedAt) return;
-          const doc: Stored = { kind: r.kind, updatedAt: r.updatedAt, deleted: !!r.deleted, data: JSON.stringify(r.data ?? null), seq: base + i };
-          batch.set(refs[i]!, doc);
-        });
-        batch.set(spaceRef, { lastSeenAt: start, count: FieldValue.increment(added), ...(spaceSnap?.exists ? {} : { createdAt: start }) }, { merge: true });
-        await batch.commit();
+        // One transaction: two devices pushing the same record at once can't let the older edit overwrite the
+        // newer one (both read "old", both wrote), and a new record pushed twice at once counts once, not twice
+        // (the count only grows, so a drift would end in space_full early).
+        // count is the number of LIVE records (tombstones don't count). Spaces from before that counted every doc,
+        // tombstones included: a push that would pass the limit first recounts the live records (once) and stores
+        // the true number, so an old space that only looked full gets its room back.
+        const write = (recounted: number | null) =>
+          fs.runTransaction(async (tx) => {
+            const [spaceSnap, ...existing] = await tx.getAll(spaceRef, ...refs);
+            const count = recounted ?? (spaceSnap?.get("count") as number | undefined) ?? 0;
+            const { writes, delta } = planWrites(incoming, (_r, i) => {
+              const old = existing[i];
+              return old?.exists ? { deleted: !!old.get("deleted"), updatedAt: old.get("updatedAt") as number } : null;
+            });
+            if (delta > 0 && count + delta > LIMITS.recordsPerSpace) {
+              if (recounted === null) return "recount" as const;
+              throw new SpaceFullError();
+            }
+            const base = seqBase();
+            for (const i of writes) tx.set(refs[i]!, storedOf(incoming[i]!, base + i, start));
+            const next = recounted !== null ? Math.max(0, recounted + delta) : FieldValue.increment(delta);
+            tx.set(spaceRef, { lastSeenAt: start, count: next, ...(spaceSnap?.exists ? {} : { createdAt: start }) }, { merge: true });
+            return "ok" as const;
+          });
+        if ((await write(null)) === "recount") {
+          const agg = await recs.where("deleted", "==", false).count().get();
+          await write(agg.data().count);
+        }
       }
 
       const limit = LIMITS.recordsPerResponse + incoming.length;

@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 9935b39 2026-11-27T19:06:06Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION d46fa7b 2026-11-28T20:05:51Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
@@ -124,7 +124,8 @@ export function parseHit(raw: unknown, ownHost?: string): Hit | null {
   }
   if (PLATFORMS.includes(v.p)) hit.p = v.p;
   if (FORMS.includes(v.f)) hit.f = v.f;
-  if (typeof v.tz === "string" && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(v.tz) && v.tz.length <= 40) hit.tz = v.tz;
+  // Starts with a letter: "__proto__" / "__name__" would be reserved Firestore field names (the write fails).
+  if (typeof v.tz === "string" && /^[A-Za-z][A-Za-z_]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(v.tz) && v.tz.length <= 40) hit.tz = v.tz;
   if (hit.e === "open") hit.r = refBucket(typeof v.r === "string" && v.r.length <= 100 ? v.r : "", ownHost);
   if (typeof v.pg === "string" && /^[a-z0-9-]{0,30}$/.test(v.pg)) hit.pg = v.pg || "home";
   if (v.me === true || v.me === 1) hit.me = true;
@@ -352,7 +353,12 @@ interface Req {
   on(event: string, cb: (chunk?: any) => void): unknown;
   removeListener?(event: string, cb: (chunk?: any) => void): unknown;
   pause?(): unknown;
+  /** Node streams: true once the body was read to the end (e.g. by a body parser mounted earlier). */
+  readableEnded?: boolean;
 }
+
+/** A beacon body that hasn't fully arrived by then is dropped (a trickled upload can't hold the request open). */
+export const BODY_TIMEOUT_MS = 10_000;
 interface Res {
   status(code: number): Res;
   json(body: unknown): unknown;
@@ -403,9 +409,14 @@ export const readBody = (req: Req): Promise<{ body: string | null; tooLarge: boo
     if (req.body && typeof req.body === "object" && Object.keys(req.body).length) return resolve({ body: JSON.stringify(req.body), tooLarge: false });
     const declared = Number(req.get("content-length"));
     if (Number.isFinite(declared) && declared > MAX_BODY) return resolve({ body: null, tooLarge: true });
+    // Already read by a parser mounted before this router (an empty {} body, or a type it didn't keep): no
+    // 'end' event will come, so waiting for one would hang the request until Cloud Run's timeout.
+    if (req.readableEnded) return resolve({ body: null, tooLarge: false });
     let size = 0;
     const parts: Buffer[] = [];
     let done = false;
+    const timer = setTimeout(() => stop(false), BODY_TIMEOUT_MS);
+    timer.unref?.();
     const onData = (c: Buffer) => {
       size += c.length;
       if (size > MAX_BODY) return stop(true);
@@ -414,6 +425,7 @@ export const readBody = (req: Req): Promise<{ body: string | null; tooLarge: boo
     const onEnd = () => finish(Buffer.concat(parts).toString("utf8"), false);
     const onError = () => finish(null, false);
     const finish = (v: string | null, tooLarge: boolean) => {
+      clearTimeout(timer);
       if (!done) (done = true), resolve({ body: v, tooLarge });
     };
     const stop = (tooLarge: boolean) => {

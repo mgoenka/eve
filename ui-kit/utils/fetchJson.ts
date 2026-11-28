@@ -72,13 +72,19 @@ export interface FetchJsonOptions extends Omit<RequestInit, 'body' | 'signal'> {
   onResponse?: (res: Response) => void;
 }
 
+/** Waits `ms`; false when `signal` aborts first. The abort listener is removed either way (no build-up per retry). */
 const sleep = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
+  new Promise<boolean>((resolve) => {
+    if (signal?.aborted) return resolve(false);
+    const onAbort = () => {
       clearTimeout(t);
-      reject(new DOMException('Aborted', 'AbortError'));
-    }, { once: true });
+      resolve(false);
+    };
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 
 function isRawBody(b: unknown): b is BodyInit {
@@ -176,7 +182,8 @@ export async function fetchJson<T = unknown>(url: string, options: FetchJsonOpti
       // The server's ai_busy (HTTP 503 + retryAfter) means "come back in N s": never retry it right away.
       if (!lastError.retryable || attempt === maxRetries || isBusyBody(lastError.body)) throw lastError;
       const wait = backoffMs * 2 ** attempt * (0.75 + Math.random() * 0.5);
-      await sleep(wait, signal);
+      // Cancelled while waiting to retry: the typed 'aborted' error, like a cancel during the request (not a DOMException).
+      if (!(await sleep(wait, signal))) throw new FetchError('aborted', friendly('aborted', 0), { url, attempts: attempt + 1 });
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);

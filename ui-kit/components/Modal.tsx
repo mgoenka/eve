@@ -3,6 +3,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { cx } from '../utils/cx';
+import { isBackKey } from '../utils/keyShortcut';
 import { CloseIcon } from './icons';
 import { IconButton } from './IconButton';
 
@@ -27,7 +28,7 @@ export interface ModalProps {
   mobile?: 'auto' | 'center';
   /** Default true. */
   closeOnBackdrop?: boolean;
-  /** Default true. */
+  /** Escape and a TV remote's Back close the dialog. Default true. */
   closeOnEsc?: boolean;
   /** Show the X button. Default true. */
   showClose?: boolean;
@@ -116,8 +117,12 @@ export function Modal({
 
     const onKey = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== id) return;
-      if (e.key === 'Escape' && closeOnEsc) {
+      // Escape, or a TV remote's Back (LG 461, Samsung 10009, GoBack/XF86Back/BrowserBack): close this dialog only,
+      // without the page or the TV app also going back.
+      const back = isBackKey(e);
+      if ((e.key === 'Escape' || back) && closeOnEsc) {
         e.stopPropagation();
+        if (back) e.preventDefault();
         onCloseRef.current();
         return;
       }

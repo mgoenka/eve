@@ -19,7 +19,9 @@ export function isChunkLoadError(e: unknown): boolean {
 export function reloadOnceForNewVersion(): boolean {
   const last = Number(safeGet(RELOAD_KEY, 'session') ?? '0');
   if (Date.now() - last < LOOP_GUARD_MS) return false;
-  safeSet(RELOAD_KEY, String(Date.now()), 'session');
+  // No session storage (blocked site data): the guard can't be remembered across the reload, so a chunk that is
+  // really broken would reload forever. Show the error instead.
+  if (!safeSet(RELOAD_KEY, String(Date.now()), 'session')) return false;
   window.location.reload();
   return true;
 }

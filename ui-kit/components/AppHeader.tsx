@@ -5,6 +5,7 @@ import { useOnline } from '../hooks/useOnline';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import { HUB_LABEL, HUB_URL } from '../utils/constants';
 import { cx } from '../utils/cx';
+import { isBackKey } from '../utils/keyShortcut';
 import { isNativeApp } from '../utils/native';
 import { phoneTitle } from '../utils/headerTitle';
 import type { Backup } from '../utils/backup';
@@ -99,7 +100,8 @@ function OverflowMenu({ items }: { items: HeaderMenuItem[] }) {
       if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || isBackKey(e)) {
+        if (e.key !== 'Escape') e.preventDefault(); // a TV remote's Back closes the menu, not the page
         setOpen(false);
         btn.current?.focus();
         return;
@@ -134,6 +136,9 @@ function OverflowMenu({ items }: { items: HeaderMenuItem[] }) {
               role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
               aria-checked={it.checked}
               onClick={() => {
+                // Focus goes back to ⋯ first: the item's dialog (Settings, Sync) then returns it there on close,
+                // instead of to the removed menu item (focus was lost to <body>).
+                btn.current?.focus({ preventScroll: true });
                 setOpen(false);
                 it.onClick();
               }}

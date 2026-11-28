@@ -52,6 +52,8 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
   const [now, setNow] = useState(Date.now());
   const [busyFile, setBusyFile] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  // A second Enter before the first answer: a link code works once (the second try said "wrong code" after linking).
+  const busy = useRef(false);
 
   useEffect(() => {
     if (initialCode) setCode(initialCode);
@@ -91,6 +93,8 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
       error('Codes are 6 letters and numbers.');
       return;
     }
+    if (busy.current) return;
+    busy.current = true;
     setJoining(true);
     try {
       const ok = await backup.redeemLinkCode(c);
@@ -103,6 +107,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
     } catch (e) {
       error(e instanceof FetchError && e.status === 429 ? 'Too many tries. Wait a bit and try again.' : "Couldn't link right now. Try again.");
     } finally {
+      busy.current = false;
       setJoining(false);
     }
   };
@@ -112,12 +117,16 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
       error('A recovery key is 32 letters and numbers.');
       return;
     }
+    if (busy.current) return;
+    busy.current = true;
     try {
       await backup.switchKey(restore);
       success(restoredMessage ?? `Restored. Your ${noun} are coming back.`);
       onClose();
     } catch {
       error("Couldn't reach the cloud. Check the connection and try again.");
+    } finally {
+      busy.current = false;
     }
   };
 

@@ -91,7 +91,7 @@ export { useLocalAi } from './hooks/useLocalAi';
 export { useSettings } from './hooks/useSettings';
 export { useInstallPrompt, promptInstall } from './hooks/useInstallPrompt';
 export { useKeyShortcut } from './hooks/useKeyShortcut';
-export { createKeyShortcut } from './utils/keyShortcut';
+export { createKeyShortcut, isBackKey } from './utils/keyShortcut';
 export type { KeyShortcutOptions, ShortcutKey } from './utils/keyShortcut';
 export type { InstallPromptState } from './hooks/useInstallPrompt';
 

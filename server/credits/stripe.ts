@@ -168,7 +168,12 @@ export class SecretSource {
   private async access(name: string): Promise<string | null> {
     if (process.env.CREDITS_STORE === 'memory') return null; // local dev: env only
     if (!this.clientPromise) {
-      this.clientPromise = import('google-auth-library').then(({ GoogleAuth }) => new GoogleAuth({ scopes: [SM_SCOPE] }).getClient());
+      const p = import('google-auth-library').then(({ GoogleAuth }) => new GoogleAuth({ scopes: [SM_SCOPE] }).getClient());
+      this.clientPromise = p;
+      // A failed start (metadata server not ready at a cold start) must not stick: the next read tries again.
+      p.catch(() => {
+        if (this.clientPromise === p) this.clientPromise = null;
+      });
     }
     const { token } = await (await this.clientPromise).getAccessToken();
     if (!token) throw new Error('no access token from ADC');

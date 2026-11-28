@@ -201,6 +201,16 @@ export function __resetNativeShellForTests(): void {
 
 // ---------------------------------------------------------------- 3. Notifications
 
+/**
+ * A same-origin path ('/…'), or null. '//host' and '/\\host' are other sites (browsers read a backslash as a
+ * slash), and control characters (a tab or newline inside '/\t/host') are dropped by URL parsing, so both are refused.
+ */
+export function sameOriginPath(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > 2048 || !v.startsWith('/')) return null;
+  if (v[1] === '/' || v[1] === '\\' || /[\u0000-\u001f\u007f]/.test(v)) return null;
+  return v;
+}
+
 export interface NotificationOpenDetail {
   path: string;
   data: Record<string, unknown>;
@@ -220,7 +230,7 @@ export function onNotificationOpen(handler: (detail: NotificationOpenDetail & { 
   if (typeof window === 'undefined' || typeof handler !== 'function') return () => {};
   const listener = (e: Event) => {
     const d = (e as CustomEvent<{ path?: unknown; data?: unknown; tap?: unknown } | null>).detail;
-    const path = typeof d?.path === 'string' && d.path.startsWith('/') && !d.path.startsWith('//') ? d.path : '/';
+    const path = sameOriginPath(d?.path) ?? '/';
     const data = d?.data && typeof d.data === 'object' ? (d.data as Record<string, unknown>) : {};
     try {
       if (handler({ path, data, tap: d?.tap !== false }) === true && e.cancelable) e.preventDefault();
@@ -314,7 +324,8 @@ export async function scheduleDailyReminder(o: NativeDailyReminder): Promise<boo
   const minute = Math.trunc(o.minute);
   if (!(hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59)) return false;
   const arg: NativeDailyReminder = { id: o.id, hour, minute, title: String(o.title ?? ''), body: String(o.body ?? '') };
-  if (typeof o.path === 'string' && o.path.startsWith('/') && !o.path.startsWith('//')) arg.path = o.path;
+  const path = sameOriginPath(o.path);
+  if (path) arg.path = path;
   let p: Promise<boolean> | undefined;
   try {
     p = n.scheduleDaily(arg);

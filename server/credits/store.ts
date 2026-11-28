@@ -542,8 +542,16 @@ export class MemoryCreditStore implements CreditStore {
   }
 
   async settle(key: string, holdId: string, charge: ChargeInput, now: Date) {
-    const acc = this.accounts.get(key);
+    let acc = this.accounts.get(key);
     if (!acc) throw new Error('settle on missing account');
+    // Merged while the action ran (holds dropped, Sparks moved): charge the wallet it joined (as the Firestore store).
+    if (acc.mergedInto && !acc.holds.has(holdId)) {
+      for (let i = 0; i < 5 && acc.mergedInto; i++) {
+        const next = this.accounts.get(acc.mergedInto);
+        if (!next) break;
+        acc = next;
+      }
+    }
     acc.holds.delete(holdId);
     // Never below zero: when the real cost tops the hold, the part the balance can't cover is on us.
     const credits = charge.owner ? charge.credits : Math.min(charge.credits, Math.max(0, acc.balance));

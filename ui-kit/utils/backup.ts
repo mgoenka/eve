@@ -216,7 +216,7 @@ export function createBackup(opts: BackupOptions): Backup {
       const raw = safeGet(keys.db);
       if (raw) {
         const p = JSON.parse(raw) as Persisted;
-        if (p && typeof p.records === 'object' && Array.isArray(p.dirty) && typeof p.cursor === 'number') return p;
+        if (p && p.records && typeof p.records === 'object' && !Array.isArray(p.records) && Array.isArray(p.dirty) && typeof p.cursor === 'number') return p;
       }
     } catch {
       /* corrupt: start fresh */
@@ -382,9 +382,13 @@ export function createBackup(opts: BackupOptions): Backup {
   let adopting: Set<string> | null = null;
 
   const worthSyncing = () => !lazy || prefs.used || db.cursor > 0 || dirty.size > 0 || liveCount() > 0;
+  /** While the cloud copy is being erased (account deletion): no sync may push records back up. */
+  let paused = false;
+  /** Bumped when this device forgets its backup: a sync that was already in flight must not write into the new state. */
+  let epoch = 0;
 
   function syncNow(): Promise<void> {
-    if (!prefs.enabled) return Promise.resolve();
+    if (!prefs.enabled || paused) return Promise.resolve();
     if (running) {
       again = true;
       return running;
@@ -392,6 +396,7 @@ export function createBackup(opts: BackupOptions): Backup {
     running = (async () => {
       do {
         again = false;
+        if (paused) break;
         runBefore();
         if (worthSyncing()) await runSync();
       } while (again);
@@ -407,9 +412,10 @@ export function createBackup(opts: BackupOptions): Backup {
     }
     state = 'syncing';
     emit();
-    const token = await authToken();
+    const myEpoch = epoch;
     const got: SyncRecord[] = [];
     try {
+      const token = await authToken();
       let rounds = 0;
       let more = true;
       while ((dirty.size || more) && rounds++ < 200) {
@@ -441,6 +447,10 @@ export function createBackup(opts: BackupOptions): Backup {
           batch.push(wire);
           sentAt.set(id, r.updatedAt);
         }
+        if (epoch !== myEpoch || paused) {
+          state = prefs.enabled ? 'idle' : 'off';
+          return;
+        }
         const res = await fetchJson<SyncResponse>(`${endpoint}/sync`, {
           method: 'POST',
           headers: { [keyHeader]: token },
@@ -448,6 +458,11 @@ export function createBackup(opts: BackupOptions): Backup {
           timeoutMs: 20000,
           retries: 1,
         });
+        // The device forgot its backup (or its cloud copy is being erased) while this request was out: drop the answer.
+        if (epoch !== myEpoch || paused) {
+          state = prefs.enabled ? 'idle' : 'off';
+          return;
+        }
         for (const [id, at] of sentAt) if (db.records[id]?.updatedAt === at) dirty.delete(id);
         for (const raw of res.records ?? []) {
           const clean = cleanRecord(raw, opts.kinds);
@@ -525,8 +540,21 @@ export function createBackup(opts: BackupOptions): Backup {
     return ok;
   }
 
+  /**
+   * One key switch at a time: a restore submitted twice, or the family adopting a key while the person restores
+   * another, would otherwise run two adopt passes over each other (the second one's `adopting` set replaced the
+   * first's, so records only on this device could be dropped from the push). Queued calls for the key that is
+   * already in place return true at once.
+   */
+  let moveChain: Promise<unknown> = Promise.resolve();
+  function moveToKey(k: string, byPerson: boolean): Promise<boolean> {
+    const p = moveChain.then(() => moveToKeyNow(k, byPerson));
+    moveChain = p.catch(() => undefined);
+    return p;
+  }
+
   /** `byPerson` turns the backup on (a link / restore); the family's key keeps this app's switch as it is. */
-  async function moveToKey(k: string, byPerson: boolean): Promise<boolean> {
+  async function moveToKeyNow(k: string, byPerson: boolean): Promise<boolean> {
     if (k === normalizeKey(safeGet(keys.key) ?? '')) return true;
     runBefore();
     await running?.catch(() => undefined);
@@ -647,6 +675,7 @@ export function createBackup(opts: BackupOptions): Backup {
   }
 
   function forgetDevice() {
+    epoch++;
     clearTimeout(saveTimer);
     clearTimeout(syncTimer);
     for (const k of [keys.db, keys.key, keys.prefs, `${app}:backup:seen:v1`, `${app}:backup:family:v1`]) safeRemove(k);
@@ -665,11 +694,19 @@ export function createBackup(opts: BackupOptions): Backup {
     emit();
   }
   async function eraseCloud() {
-    await running?.catch(() => undefined);
-    if (cloud && (prefs.used || db.cursor > 0)) {
-      await fetchJson(`${endpoint}/erase`, { method: 'POST', headers: { [keyHeader]: await authToken() }, body: {}, timeoutMs: 20000, retries: 1 });
+    // No sync may run between the erase and forgetting the device: a debounced push (or the minute pull) landing
+    // after the erase would put this device's records back into the "deleted" backup.
+    paused = true;
+    clearTimeout(syncTimer);
+    try {
+      await running?.catch(() => undefined);
+      if (cloud && (prefs.used || db.cursor > 0)) {
+        await fetchJson(`${endpoint}/erase`, { method: 'POST', headers: { [keyHeader]: await authToken() }, body: {}, timeoutMs: 20000, retries: 1 });
+      }
+      forgetDevice();
+    } finally {
+      paused = false;
     }
-    forgetDevice();
   }
 
   // ---------- files ----------
@@ -840,7 +877,8 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
   /** key → hash of the raw value (whole) or itemRecordId → hash (lists / maps). */
   let seen: Record<string, string> = {};
   try {
-    seen = JSON.parse(safeGet(seenKey) || '{}') as Record<string, string>;
+    const v = JSON.parse(safeGet(seenKey) || '{}') as unknown;
+    seen = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {};
   } catch {
     seen = {};
   }
@@ -1062,6 +1100,10 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
   const offApplied = backup.onApplied(applyRemote);
   scan();
   let timer: ReturnType<typeof setInterval> | undefined;
+  // Same-tab writes from another kit hook / other tabs.
+  const onStorage = (e: StorageEvent) => {
+    if (e.storageArea === localStorage && specs.some((s) => s.key === e.key)) lastRaw.delete(e.key!);
+  };
   if (hasWindow) {
     timer = setInterval(() => {
       if (document.hidden) return;
@@ -1070,10 +1112,7 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
       if (backup.status().pending > before) backup.scheduleSync(2500);
     }, options.scanEveryMs ?? 4000);
     (timer as { unref?: () => void }).unref?.();
-    // Same-tab writes from another kit hook / other tabs.
-    window.addEventListener('storage', (e) => {
-      if (e.storageArea === localStorage && specs.some((s) => s.key === e.key)) lastRaw.delete(e.key!);
-    });
+    window.addEventListener('storage', onStorage);
   }
   return {
     scan,
@@ -1081,6 +1120,7 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
       offBefore();
       offApplied();
       clearInterval(timer);
+      if (hasWindow) window.removeEventListener('storage', onStorage);
     },
   };
 }

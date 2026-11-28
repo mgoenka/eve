@@ -71,7 +71,12 @@ export class GooglePlayApi implements PlayApi {
 
   private async token(): Promise<string> {
     if (!this.clientPromise) {
-      this.clientPromise = import('google-auth-library').then(({ GoogleAuth }) => new GoogleAuth({ scopes: [SCOPE] }).getClient());
+      const p = import('google-auth-library').then(({ GoogleAuth }) => new GoogleAuth({ scopes: [SCOPE] }).getClient());
+      this.clientPromise = p;
+      // A failed start (metadata server not ready at a cold start) must not stick: the next call tries again.
+      p.catch(() => {
+        if (this.clientPromise === p) this.clientPromise = null;
+      });
     }
     const client = await this.clientPromise;
     const { token } = await client.getAccessToken();

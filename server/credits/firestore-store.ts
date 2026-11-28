@@ -314,11 +314,26 @@ export class FirestoreCreditStore implements CreditStore {
   }
 
   async settle(key: string, holdId: string, charge: ChargeInput, now: Date) {
-    const { db, account, ledger } = await this.refs(key);
+    const refs = await this.refs(key);
+    const db = refs.db;
     return db.runTransaction(async (tx) => {
-      const snap = await tx.get(account);
+      const snap = await tx.get(refs.account);
       if (!snap.exists) throw new Error('settle on missing account');
-      const doc = snap.data() as AccountDoc;
+      let account = refs.account;
+      let ledger = refs.ledger;
+      let doc = snap.data() as AccountDoc;
+      // The wallet joined another one (link / backup code) while this action ran: its Sparks, the held part
+      // included, moved there and its holds were dropped, so the charge goes to the wallet it joined. Charging the
+      // emptied wallet would make the action free (a burst of actions, then a merge, never paid).
+      if (doc.mergedInto && !(doc.holds && holdId in doc.holds)) {
+        const target = await FirestoreCreditStore.followMerges(tx, db, key);
+        if (target && target.ref.id !== key) {
+          account = target.ref;
+          doc = target.doc;
+          const ref = target.ref;
+          ledger = () => ref.collection('ledger').doc();
+        }
+      }
       const holds = FirestoreCreditStore.live(doc.holds, now.getTime());
       delete holds[holdId];
       // Never below zero: when the real cost tops the hold, the part the balance can't cover is on us.

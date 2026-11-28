@@ -55,3 +55,16 @@ export function createKeyShortcut(key: ShortcutKey, handler: (e: KeyboardEvent) 
     return true;
   };
 }
+
+/** TV remotes' Back: Android TV / Fire TV ('GoBack', 'BrowserBack'), Samsung Tizen ('XF86Back', keyCode 10009), LG webOS (keyCode 461). */
+const BACK_KEYS = new Set(['GoBack', 'BrowserBack', 'XF86Back']);
+const BACK_KEY_CODES = new Set([461, 10009]);
+
+/**
+ * A remote's Back button (dialogs close on it as on Escape). Backspace is never Back: it deletes text in a field,
+ * and outside one a stray press must not close a dialog.
+ */
+export function isBackKey(e: Pick<KeyboardEvent, 'key' | 'keyCode'>): boolean {
+  if (e.key === 'Backspace') return false;
+  return BACK_KEYS.has(e.key) || BACK_KEY_CODES.has(e.keyCode);
+}

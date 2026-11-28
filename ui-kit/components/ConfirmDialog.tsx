@@ -22,13 +22,18 @@ export interface ConfirmDialogProps {
 /** Yes/No dialog. Esc/backdrop = cancel. Focus starts on Cancel for danger, on Confirm otherwise. */
 export function ConfirmDialog({ open, title, message, children, confirmLabel = 'Confirm', cancelLabel = 'Cancel', tone = 'default', onConfirm, onCancel }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
+  // Two taps before the re-render (or Enter + a tap) would run onConfirm twice: delete twice, leave twice.
+  const running = useRef(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const handleConfirm = async () => {
+    if (running.current) return;
+    running.current = true;
     try {
       setBusy(true);
       await onConfirm();
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
