@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
-import { JOIN_NETWORK_HINT } from '../utils/joinCode';
+import { JOIN_NEARBY_HINT, JOIN_NETWORK_HINT } from '../utils/joinCode';
 import { copyToClipboard } from '../utils/share';
 import { CopyIcon, DoorIcon, QrCodeIcon } from './icons';
 import { LazyQRCode } from './LazyQRCode';
@@ -78,9 +78,26 @@ export interface RoomChipProps {
   className?: string;
 }
 
-/** "Join on Wi-Fi or mobile data…" (JOIN_NETWORK_HINT), a quiet line for under a join QR code or room code. */
+/** True while the device says it has no network. */
+function useOffline(): boolean {
+  const [off, setOff] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const on = () => setOff(navigator.onLine === false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', on);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', on); };
+  }, []);
+  return off;
+}
+
+/**
+ * "Join on Wi-Fi or mobile data…" (JOIN_NETWORK_HINT), a quiet line for under a join QR code or room code. With no
+ * internet in the Android app (which can play nearby) it says how to join nearby instead (JOIN_NEARBY_HINT).
+ */
 export function JoinNetworkHint({ className }: { className?: string }) {
-  return <p className={cx('text-center text-xs text-mg-muted', className)}>{JOIN_NETWORK_HINT}</p>;
+  const offline = useOffline();
+  const nearby = typeof window !== 'undefined' && !!(window as unknown as { MGNativeShell?: { nearby?: unknown } }).MGNativeShell?.nearby;
+  return <p className={cx('text-center text-xs text-mg-muted', className)}>{offline && nearby ? JOIN_NEARBY_HINT : JOIN_NETWORK_HINT}</p>;
 }
 
 /**

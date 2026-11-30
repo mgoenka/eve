@@ -116,7 +116,7 @@ export type { RegisterServiceWorkerOptions } from './utils/serviceWorker';
 export { createLazySocket, IDLE_DISCONNECT_EVENT } from './utils/lazySocket';
 // Rooms with no internet (docs/nearby-play.md): a room server on the host's device, phone-to-phone links, and one
 // game socket that moves between the server and a device room.
-export { LocalServer, LocalServerSocket, LocalClientSocket, loopbackPair, LOCAL_ROOM_PROTOCOL, type Link, type LocalServerOptions, type LocalClientOptions } from './utils/localRoom';
+export { LocalServer, LocalServerSocket, LocalClientSocket, loopbackPair, LOCAL_ROOM_PROTOCOL, KEEPALIVE_MS, DEAD_AFTER_MS, type Link, type LocalServerOptions, type LocalClientOptions } from './utils/localRoom';
 export { nearbyTransport, nativeNearbyTransport, devNearbyTransport, type NearbyTransport, type NearbyRoomOffer } from './utils/nearby';
 export { createRoomSocket, type RoomSocket, type RoomSocketLike, type RoomSocketMode } from './utils/roomTransport';
 // Side effect: automated browsers tag their requests so AI routes answer with free fixtures.
@@ -143,7 +143,7 @@ export {
   NOTIFICATION_EVENT,
 } from './utils/nativeShell';
 export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, NativePermission, NativeDailyReminder, NotificationOpenDetail } from './utils/nativeShell';
-export { parseJoinCode, JOIN_NETWORK_HINT } from './utils/joinCode';
+export { parseJoinCode, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
 export { registerSeatPush, notifySeats, pushConsent, setPushConsent, PUSH_CONSENT_KEY, PUSH_ALLOWED_EVENT, PUSH_CONSENT_EVENT } from './utils/pushClient';
 export type { PushConsent, PushSocketLike, RegisterSeatPushOptions, NotifySeatsInput, NotifyKind } from './utils/pushClient';

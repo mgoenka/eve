@@ -13,7 +13,9 @@
  * So a game's room handlers (written against Socket.IO) run unchanged in the browser, and its screens keep their
  * socket calls. Every message is JSON text on the Link (frames below), the same shape whatever carries it.
  *
- * Frames (protocol 1): hello {v} → welcome {id} | refuse {why}; ev {ev, a, k?} (k = ack id); ack {k, a}; bye.
+ * Frames (protocol 1): hello {v} → welcome {id} | refuse {why}; ev {ev, a, k?} (k = ack id); ack {k, a}; bye;
+ * ping/pong every KEEPALIVE_MS (a peer silent for DEAD_AFTER_MS is gone: a closed tab, a phone out of range).
+ * Each socket is in a room named by its own id, like Socket.IO, so io.to(socketId) reaches it.
  */
 
 type Listener = (...args: any[]) => void;
@@ -27,6 +29,10 @@ export interface Link {
 }
 
 export const LOCAL_ROOM_PROTOCOL = 1;
+/** How often a connected client pings the room (ms). */
+export const KEEPALIVE_MS = 5000;
+/** A peer that sent nothing for this long is treated as gone (ms). */
+export const DEAD_AFTER_MS = 15000;
 /** Socket.IO's own event names: a peer can't send these as game events. */
 const RESERVED = new Set(['connect', 'connect_error', 'disconnect', 'disconnecting', 'newListener', 'removeListener']);
 
@@ -36,6 +42,8 @@ type Frame =
   | { t: 'refuse'; why: string }
   | { t: 'ev'; ev: string; a: unknown[]; k?: number }
   | { t: 'ack'; k: number; a: unknown[] }
+  | { t: 'ping' }
+  | { t: 'pong' }
   | { t: 'bye' };
 
 function parse(data: string): Frame | null {
@@ -82,6 +90,8 @@ const newId = (): string => `l${Date.now().toString(36)}${(++seq).toString(36)}$
 export interface LocalServerOptions {
   /** Largest frame accepted from a peer, in characters (Socket.IO's maxHttpBufferSize). Default 64 KB. */
   maxFrame?: number;
+  /** A client silent this long is let go (ms). Default DEAD_AFTER_MS. */
+  deadAfterMs?: number;
 }
 
 /** One connected peer, as the room code sees it (a Socket.IO server-side socket). */
@@ -95,11 +105,19 @@ export class LocalServerSocket {
   private link: Link;
   private handlers = new Emitter();
   private middleware: Array<(packet: unknown[], next: (err?: Error) => void) => void> = [];
+  private lastSeen = Date.now();
+  private watchdog: ReturnType<typeof setInterval> | undefined;
 
   constructor(server: LocalServer, link: Link, id: string) {
     this.server = server;
     this.link = link;
     this.id = id;
+    // A client that stops talking (tab closed, out of range, no disconnect from the transport) is let go.
+    const dead = server._deadAfterMs;
+    this.watchdog = setInterval(() => {
+      if (Date.now() - this.lastSeen > dead) { this._closed('ping timeout'); this.link.close(); }
+    }, Math.min(KEEPALIVE_MS, dead / 3));
+    (this.watchdog as unknown as { unref?: () => void }).unref?.();
   }
 
   on(ev: string, fn: Listener): this { this.handlers.on(ev, fn); return this; }
@@ -137,6 +155,8 @@ export class LocalServerSocket {
 
   /** @internal A frame from the peer. */
   _receive(f: Frame): void {
+    this.lastSeen = Date.now();
+    if (f.t === 'ping') { this._send({ t: 'pong' }); return; }
     if (f.t === 'bye') { this._closed('client namespace disconnect'); this.link.close(); return; }
     if (f.t !== 'ev' || typeof f.ev !== 'string' || RESERVED.has(f.ev) || !Array.isArray(f.a)) return;
     const args: unknown[] = [...f.a];
@@ -160,6 +180,7 @@ export class LocalServerSocket {
   _closed(reason: string): void {
     if (!this.connected) return;
     this.connected = false;
+    clearInterval(this.watchdog);
     this.server._remove(this);
     this.handlers.fire('disconnect', reason);
   }
@@ -171,9 +192,12 @@ export class LocalServer {
   private events = new Emitter();
   private maxFrame: number;
   private closed = false;
+  /** @internal */
+  readonly _deadAfterMs: number;
 
   constructor(opts: LocalServerOptions = {}) {
     this.maxFrame = opts.maxFrame ?? 64 * 1024;
+    this._deadAfterMs = opts.deadAfterMs ?? DEAD_AFTER_MS;
   }
 
   on(ev: 'connection', fn: (socket: LocalServerSocket) => void): this { this.events.on(ev, fn); return this; }
@@ -203,6 +227,7 @@ export class LocalServer {
         }
         socket = new LocalServerSocket(this, link, newId());
         this.sockets.sockets.set(socket.id, socket);
+        this._join(socket, socket.id); // its own room, as in Socket.IO: io.to(socket.id) reaches it
         socket._send({ t: 'welcome', id: socket.id });
         this.events.fire('connection', socket);
         return;
@@ -256,6 +281,8 @@ export interface LocalClientOptions {
   reconnectDelays?: number[];
   /** Give up on one attempt (no welcome) after this long. Default 8 s. */
   connectTimeoutMs?: number;
+  /** Ping the room this often (ms; default KEEPALIVE_MS); a room silent for 3 pings is dropped and redialed. */
+  keepaliveMs?: number;
 }
 
 /**
@@ -281,11 +308,13 @@ export class LocalClientSocket {
   private everConnected = false;
   private delays: number[];
   private connectTimeoutMs: number;
+  private keepaliveMs: number;
 
   constructor(dial: () => Promise<Link | null> | Link | null, opts: LocalClientOptions = {}) {
     this.dial = dial;
     this.delays = opts.reconnectDelays?.length ? opts.reconnectDelays : [1000, 2000, 4000];
     this.connectTimeoutMs = opts.connectTimeoutMs ?? 8000;
+    this.keepaliveMs = opts.keepaliveMs ?? KEEPALIVE_MS;
     const m = this.manager;
     this.io = { on: (ev, fn) => { m.on(ev, fn); return this.io; }, off: (ev, fn) => { m.off(ev, fn); return this.io; } };
   }
@@ -351,11 +380,15 @@ export class LocalClientSocket {
     if (!link) { this.retry(); return; }
     this.link = link;
     let welcomed = false;
+    let lastSeen = Date.now();
+    let beat: ReturnType<typeof setInterval> | undefined;
     const timer = setTimeout(() => { if (!welcomed && this.link === link) link!.close(); }, this.connectTimeoutMs);
     link.onMessage((data) => {
       if (this.link !== link) return;
       const f = parse(data);
       if (!f) return;
+      lastSeen = Date.now();
+      if (f.t === 'pong') return;
       if (f.t === 'welcome') {
         welcomed = true;
         clearTimeout(timer);
@@ -365,6 +398,13 @@ export class LocalClientSocket {
         this.everConnected = true;
         this.attempt = 0;
         for (const d of this.sendBuffer.splice(0)) link!.send(d);
+        // Keep-alive: ping the room; a room that stopped answering (host tab closed, out of range) is dropped and redialed.
+        beat = setInterval(() => {
+          if (this.link !== link) { clearInterval(beat); return; }
+          if (Date.now() - lastSeen > this.keepaliveMs * 3) { link!.close(); return; }
+          link!.send(JSON.stringify({ t: 'ping' } satisfies Frame));
+        }, this.keepaliveMs);
+        (beat as unknown as { unref?: () => void }).unref?.();
         this.events.fire('connect');
         if (reconnect) this.manager.fire('reconnect', 1);
       } else if (f.t === 'refuse') {
@@ -381,6 +421,7 @@ export class LocalClientSocket {
     });
     link.onClose(() => {
       clearTimeout(timer);
+      clearInterval(beat);
       if (this.link !== link) return;
       this.link = null;
       if (this.connected) {

@@ -4,6 +4,8 @@
  * phones don't have to share the host's Wi-Fi. Kit: <JoinNetworkHint /> and RoomChip's QR sheet.
  */
 export const JOIN_NETWORK_HINT = 'Join on Wi-Fi or mobile data. Phones don’t need to share a network.';
+/** The same line with no internet, in the Android app (rooms run on the host's phone, found nearby). */
+export const JOIN_NEARBY_HINT = 'No internet? Stay near the host with Bluetooth on: phones join nearby, even in airplane mode.';
 
 /** Room codes the games use: letters, digits, space, '-' and '_' (rooms.ts normalises case and spaces). */
 const SAFE_ROOM = /^[a-z0-9][a-z0-9 _-]*$/i;
