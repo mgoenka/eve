@@ -191,6 +191,6 @@ export type { Backup, BackupOptions, BackupStatus, BackupKeySpec, BackupKeysOpti
 export { formatKey, normalizeKey, normalizeLinkCode } from './utils/backupProtocol';
 export type { SyncRecord, BackupFile } from './utils/backupProtocol';
 
-// Mojo: the play currency of every game. On screen an uppercase-M mark (<Mojo>, <MojoSign>, <MojoText>); plain text ₥.
+// Mojo: the play currency of every game. Sign Ɱ (U+2C6E) everywhere, on screen and in plain text.
 export { Mojo, MojoSign, MojoText, withMojoMark } from './components/Mojo';
-export { MOJO_NAME, MOJO_SYMBOL, MOJO_FONT_STACK, MOJO_MARK, MOJO_RULE_LINE, formatMojo, mojoWords, mojoSpoken, splitMojoSign, splitMojoAmounts, mojoRuleSection, type MojoFormatOptions, type MojoMarkWeight } from './utils/mojo';
+export { MOJO_NAME, MOJO_SYMBOL, MOJO_FONT_STACK, MOJO_LEGACY_SYMBOL, MOJO_RULE_LINE, formatMojo, mojoWords, mojoSpoken, withMojoSymbol, splitMojoSign, splitMojoAmounts, mojoRuleSection, type MojoFormatOptions, type MojoMarkWeight } from './utils/mojo';

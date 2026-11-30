@@ -435,15 +435,13 @@ Props: `value`, `size` (200), `ecc` `L|M|Q|H` ('M'), `margin` (2 modules), `colo
 `label` ('QR code'). Static version: `import { QRCode } from './ui-kit/components/QRCode'`.
 
 ### Mojo: `Mojo`, `MojoText`, `MojoSign` (+ `utils/mojo.ts`)
-Mojo, the play currency, has its own on-screen mark: an **uppercase M with one slanted stroke** (`MOJO_MARK`, an SVG
-path, so it looks the same in every font, browser and Android WebView; inherits colour and size, sits on the
-baseline). `<Mojo amount={1200} />` (`signed`, `compact`, `locale`, `weight: 'regular' | 'bold'`; use `bold` in bold
-text) · `<MojoText text={`Bet ${formatMojo(50)} on Red`} />` draws every ₥ in a string as the mark · `<MojoSign />` · kit RulesOverlay items, StatusChip label/value and toast messages draw a ₥ string with the mark on their own (`withMojoMark`)
-is the mark alone. Screen readers hear "1,200 mojo" (`mojoWords`, `mojoSpoken` for strings).
-**Plain text keeps ₥** (U+20A5): `formatMojo()` strings, share text, store listings, the rule line, notifications and
-document titles can't draw the mark and Unicode has no uppercase form, so they stay `₥1,200`. Before/after:
-`docs/mojo-uppercase-m.png`. Text inside an SVG `<text>` (a wheel slice) can't hold the mark: keep `MOJO_FONT_STACK`
-there, or draw `MOJO_MARK.paths` as a `<path>` next to the text.
+Mojo, the play currency, is written **Ɱ** (U+2C6E, capital M with hook; Mohit's pick, 2026-11-30): a real Unicode
+character, so the same sign shows on screen, in notifications, share text, store listings and titles. The games' fonts
+don't have it; the browser takes it from the system font. `<Mojo amount={1200} />` (`signed`, `compact`, `locale`) ·
+`<MojoText text={`Bet ${formatMojo(50)} on Red`} />` keeps each amount on one line with its sign · `<MojoSign />` is
+the sign alone · kit RulesOverlay items, StatusChip label/value and toast messages do the same for Mojo strings
+(`withMojoMark`). Screen readers hear "1,200 mojo" (`mojoWords`, `mojoSpoken`). Text saved before the switch may hold
+the old ₥ (`MOJO_LEGACY_SYMBOL`): the readers accept both and `withMojoSymbol()` converts it.
 
 ### Icons
 `HelpIcon`, `SettingsIcon`, `CloseIcon`, `DownloadIcon`, `ShareIcon`, `CopyIcon`, `CheckIcon`, `AlertIcon`, `InfoIcon`,

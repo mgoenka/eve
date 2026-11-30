@@ -1,4 +1,4 @@
-// Synced from app-platform/ui-kit/utils/backupProtocol.ts. Do not edit here. VERSION 8566f0b 2026-11-30T04:32:58Z
+// Synced from app-platform/ui-kit/utils/backupProtocol.ts. Do not edit here. VERSION a3f611b 2026-11-30T04:58:50Z
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 /**
  * Backup / sync wire format, shared by the browser engine (utils/backup.ts) and the server
