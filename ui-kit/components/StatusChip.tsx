@@ -1,10 +1,10 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
 import { JOIN_NETWORK_HINT } from '../utils/joinCode';
 import { copyToClipboard } from '../utils/share';
-import { CopyIcon, QrCodeIcon } from './icons';
+import { CopyIcon, DoorIcon, QrCodeIcon } from './icons';
 import { LazyQRCode } from './LazyQRCode';
 import { Modal } from './Modal';
 import { withMojoMark } from './Mojo';
@@ -58,14 +58,23 @@ export function StatusChip({ label, value, icon, tone = 'neutral', onClick, titl
 export interface RoomChipProps {
   /** Room / join code, shown in full (never shortened). */
   code: string;
-  /** Default "Room". */
+  /** What the room is called, for screen readers and the QR sheet's title. Default "Room". Not shown: the icon is. */
   label?: string;
+  /** The chip's icon in place of the word (default a door). */
+  icon?: ReactNode;
   /** Join link: enables the QR button (opens a large QR code) and copying the link instead of the code. */
   joinUrl?: string;
   /** Your own QR handler instead of the built-in sheet. */
   onQr?: () => void;
   /** Copy button (default true). */
   copy?: boolean;
+  /**
+   * Tap the room name to rename it in place (Enter or tapping away saves, Escape cancels); gets the new name,
+   * trimmed, only when it changed. Without it the name is plain text.
+   */
+  onRename?: (next: string) => void;
+  /** Longest name onRename accepts (default 24). */
+  maxLength?: number;
   className?: string;
 }
 
@@ -74,14 +83,53 @@ export function JoinNetworkHint({ className }: { className?: string }) {
   return <p className={cx('text-center text-xs text-mg-muted', className)}>{JOIN_NETWORK_HINT}</p>;
 }
 
-/** "Room ABCD" chip with 44px copy and QR buttons; the built-in QR sheet shows the join link large for a TV or phone. */
-export function RoomChip({ code, label = 'Room', joinUrl, onQr, copy = true, className }: RoomChipProps) {
+/**
+ * Room chip: a door icon (no "Room" word), the room name in full, 44px copy and QR buttons; the built-in QR sheet
+ * shows the join link large for a TV or phone. With onRename, tapping the name edits it right there.
+ */
+export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = true, onRename, maxLength = 24, className }: RoomChipProps) {
   const [qrOpen, setQrOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(code);
+  const input = useRef<HTMLInputElement>(null);
   const showQr = !!onQr || !!joinUrl;
+  useEffect(() => { if (!editing) setDraft(code); }, [code, editing]);
+  useEffect(() => { if (editing) input.current?.select(); }, [editing]);
+  const save = () => {
+    setEditing(false);
+    const next = draft.trim().slice(0, maxLength);
+    if (next && next !== code) onRename?.(next);
+  };
   return (
-    <span className={cx('inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-mg-gold/35 bg-mg-gold/10 pl-3.5 pr-1 text-sm text-mg-gold', className)}>
-      <span className="whitespace-nowrap text-mg-muted">{label}</span>
-      <span className="whitespace-nowrap font-mono text-base font-bold tracking-[0.15em]">{code}</span>
+    <span className={cx('inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-mg-gold/35 bg-mg-gold/10 pl-3 pr-1 text-sm text-mg-gold', className)}>
+      <span className="inline-flex shrink-0 text-mg-muted" aria-hidden="true" title={label}>{icon ?? <DoorIcon size={16} />}</span>
+      {editing ? (
+        <input
+          ref={input}
+          value={draft}
+          maxLength={maxLength}
+          aria-label={`New ${label.toLowerCase()} name`}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); save(); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(code); setEditing(false); }
+          }}
+          className="h-9 w-[10ch] min-w-0 rounded-full border border-mg-gold/50 bg-mg-surface px-2 font-mono text-base font-bold text-mg-gold focus:outline-none focus:ring-2 focus:ring-mg-gold"
+        />
+      ) : onRename ? (
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          aria-label={`${label} ${code}. Tap to rename`}
+          title="Tap to rename"
+          className="min-h-11 whitespace-nowrap rounded-full px-1 font-mono text-base font-bold tracking-[0.15em] hover:bg-mg-gold/15"
+        >
+          {code}
+        </button>
+      ) : (
+        <span className="whitespace-nowrap font-mono text-base font-bold tracking-[0.15em]" aria-label={`${label} ${code}`}>{code}</span>
+      )}
       {copy ? (
         <button
           type="button"

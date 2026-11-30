@@ -114,6 +114,11 @@ export { lazyWithRetry, importWithRetry, isChunkLoadError, reloadOnceForNewVersi
 export { registerServiceWorker } from './utils/serviceWorker';
 export type { RegisterServiceWorkerOptions } from './utils/serviceWorker';
 export { createLazySocket, IDLE_DISCONNECT_EVENT } from './utils/lazySocket';
+// Rooms with no internet (docs/nearby-play.md): a room server on the host's device, phone-to-phone links, and one
+// game socket that moves between the server and a device room.
+export { LocalServer, LocalServerSocket, LocalClientSocket, loopbackPair, LOCAL_ROOM_PROTOCOL, type Link, type LocalServerOptions, type LocalClientOptions } from './utils/localRoom';
+export { nearbyTransport, nativeNearbyTransport, devNearbyTransport, type NearbyTransport, type NearbyRoomOffer } from './utils/nearby';
+export { createRoomSocket, type RoomSocket, type RoomSocketLike, type RoomSocketMode } from './utils/roomTransport';
 // Side effect: automated browsers tag their requests so AI routes answer with free fixtures.
 export { isAutomatedBrowser, AI_TEST_HEADER } from './utils/testMode';
 export type { LazySocketOptions } from './utils/lazySocket';
