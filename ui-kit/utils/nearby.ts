@@ -1,0 +1,201 @@
+/* generated from app-platform/ui-kit — edit there and re-sync. */
+/**
+ * Phone-to-phone links for rooms with no internet (docs/nearby-play.md). A NearbyTransport lets the host's device
+ * offer a room and phones find it by its room code; each connection becomes a localRoom Link.
+ *
+ *  - Android app: Google Nearby Connections through the shell (window.MGNativeShell.nearby, MGNearby.java):
+ *    Bluetooth first, then the phones' own Wi-Fi radios; no router, SIM or internet. Works in airplane mode with
+ *    Bluetooth on.
+ *  - Tests and development: a BroadcastChannel between tabs of one browser (`?nearbyDev=1`), same frames.
+ *  - Anything else (a browser, an iPhone): none; the game stays online-only.
+ */
+import type { Link } from './localRoom';
+
+export interface NearbyRoomOffer {
+  stop(): void;
+}
+
+export interface NearbyTransport {
+  readonly kind: 'native' | 'dev';
+  /** Ask for what nearby play needs (the Nearby devices permission, Bluetooth on). False if the player said no. */
+  prepare(): Promise<boolean>;
+  /** Offer `room` (lowercase room code) to nearby phones; each phone that connects arrives as a Link. */
+  offer(room: string, onPeer: (link: Link) => void): Promise<NearbyRoomOffer>;
+  /** Find `room` nearby and connect to it: a Link, or null when it wasn't found within `timeoutMs`. */
+  find(room: string, timeoutMs: number): Promise<Link | null>;
+}
+
+type Listener<T> = (v: T) => void;
+
+/** A Link built from send/close functions, fed by deliver()/closed(). */
+function makeLink(send: (d: string) => void, close: () => void): Link & { deliver(d: string): void; closed(): void } {
+  const msg: Listener<string>[] = [];
+  const cls: Array<() => void> = [];
+  let open = true;
+  return {
+    send(d) { if (open) send(d); },
+    onMessage(fn) { msg.push(fn); },
+    onClose(fn) { cls.push(fn); },
+    close() { if (!open) return; open = false; close(); for (const fn of cls) fn(); },
+    deliver(d) { if (open) for (const fn of msg) fn(d); },
+    closed() { if (!open) return; open = false; for (const fn of cls) fn(); },
+  };
+}
+
+const randomId = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+/** Messages on the dev channel. */
+type DevMsg =
+  | { k: 'find'; room: string; from: string }
+  | { k: 'offer'; room: string; host: string; to?: string }
+  | { k: 'open'; room: string; to: string; from: string }
+  | { k: 'msg'; to: string; from: string; d: string }
+  | { k: 'close'; to: string; from: string };
+
+/** Nearby between tabs of one browser (BroadcastChannel), for tests and development. */
+export function devNearbyTransport(scope: string): NearbyTransport | null {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  const name = `mg-nearby:${scope}`;
+  return {
+    kind: 'dev',
+    async prepare() { return true; },
+    async offer(room, onPeer) {
+      const ch = new BroadcastChannel(name);
+      const me = randomId();
+      const peers = new Map<string, ReturnType<typeof makeLink>>();
+      ch.onmessage = (e: MessageEvent<DevMsg>) => {
+        const m = e.data;
+        if (m.k === 'find' && m.room === room) ch.postMessage({ k: 'offer', room, host: me, to: m.from } satisfies DevMsg);
+        else if (m.k === 'open' && m.to === me && m.room === room && !peers.has(m.from)) {
+          const peer = m.from;
+          const link = makeLink((d) => ch.postMessage({ k: 'msg', to: peer, from: me, d } satisfies DevMsg), () => { peers.delete(peer); ch.postMessage({ k: 'close', to: peer, from: me } satisfies DevMsg); });
+          peers.set(peer, link);
+          onPeer(link);
+        } else if (m.k === 'msg' && m.to === me) peers.get(m.from)?.deliver(m.d);
+        else if (m.k === 'close' && m.to === me) { peers.get(m.from)?.closed(); peers.delete(m.from); }
+      };
+      ch.postMessage({ k: 'offer', room, host: me } satisfies DevMsg);
+      return { stop() { for (const l of [...peers.values()]) l.close(); ch.close(); } };
+    },
+    find(room, timeoutMs) {
+      return new Promise((resolve) => {
+        const ch = new BroadcastChannel(name);
+        const me = randomId();
+        let link: ReturnType<typeof makeLink> | null = null;
+        let host = '';
+        const timer = setTimeout(() => { if (!link) { ch.close(); resolve(null); } }, timeoutMs);
+        ch.onmessage = (e: MessageEvent<DevMsg>) => {
+          const m = e.data;
+          if (!link && m.k === 'offer' && m.room === room && (!m.to || m.to === me)) {
+            clearTimeout(timer);
+            host = m.host;
+            link = makeLink((d) => ch.postMessage({ k: 'msg', to: host, from: me, d } satisfies DevMsg), () => { ch.postMessage({ k: 'close', to: host, from: me } satisfies DevMsg); setTimeout(() => ch.close(), 0); });
+            link.onClose(() => setTimeout(() => ch.close(), 0));
+            ch.postMessage({ k: 'open', room, to: host, from: me } satisfies DevMsg);
+            resolve(link);
+          } else if (link && m.k === 'msg' && m.to === me && m.from === host) link.deliver(m.d);
+          else if (link && m.k === 'close' && m.to === me && m.from === host) link.closed();
+        };
+        ch.postMessage({ k: 'find', room, from: me } satisfies DevMsg);
+      });
+    },
+  };
+}
+
+/** The Android shell's Nearby bridge (MGNearby.java via native-shell.js). */
+interface NativeNearby {
+  status(): Promise<{ available: boolean; permission: 'granted' | 'denied' | 'prompt'; radios: boolean }>;
+  request(): Promise<{ granted: boolean; radios: boolean }>;
+  host(opts: { room: string }): Promise<void>;
+  discover(opts: { room: string }): Promise<void>;
+  join(opts: { endpointId: string; room: string }): Promise<void>;
+  send(endpointId: string, data: string): Promise<void>;
+  drop(endpointId: string): Promise<void>;
+  stop(): Promise<void>;
+}
+/** detail of the window 'mg-nearby' event the shell dispatches. */
+interface NearbyEvent { type: 'found' | 'lost' | 'connected' | 'disconnected' | 'message' | 'error'; endpointId?: string; room?: string; data?: string; message?: string }
+
+function nativeBridge(): NativeNearby | null {
+  if (typeof window === 'undefined') return null;
+  const n = (window as unknown as { MGNativeShell?: { nearby?: NativeNearby } }).MGNativeShell?.nearby;
+  return n && typeof n.host === 'function' ? n : null;
+}
+
+function onNearby(fn: (e: NearbyEvent) => void): () => void {
+  const h = (ev: Event) => { const d = (ev as CustomEvent<NearbyEvent>).detail; if (d && typeof d.type === 'string') fn(d); };
+  window.addEventListener('mg-nearby', h);
+  return () => window.removeEventListener('mg-nearby', h);
+}
+
+/** Nearby Connections in the Android app. One room at a time (host or phone). */
+export function nativeNearbyTransport(): NearbyTransport | null {
+  const n = nativeBridge();
+  if (!n) return null;
+  return {
+    kind: 'native',
+    async prepare() {
+      try {
+        const s = await n.status();
+        if (!s.available) return false;
+        if (s.permission === 'granted' && s.radios) return true;
+        const r = await n.request();
+        return r.granted && r.radios;
+      } catch {
+        return false;
+      }
+    },
+    async offer(room, onPeer) {
+      const peers = new Map<string, ReturnType<typeof makeLink>>();
+      const off = onNearby((e) => {
+        if (!e.endpointId) return;
+        if (e.type === 'connected' && e.room === room && !peers.has(e.endpointId)) {
+          const id = e.endpointId;
+          const link = makeLink((d) => { void n.send(id, d); }, () => { peers.delete(id); void n.drop(id); });
+          peers.set(id, link);
+          onPeer(link);
+        } else if (e.type === 'message' && typeof e.data === 'string') peers.get(e.endpointId)?.deliver(e.data);
+        else if (e.type === 'disconnected') { peers.get(e.endpointId)?.closed(); peers.delete(e.endpointId); }
+      });
+      await n.host({ room });
+      return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); void n.stop(); } };
+    },
+    find(room, timeoutMs) {
+      return new Promise((resolve) => {
+        let link: ReturnType<typeof makeLink> | null = null;
+        let target = '';
+        let settled = false;
+        const finish = (v: Link | null) => { if (settled) return; settled = true; clearTimeout(timer); if (!v) { off(); void n.stop(); } resolve(v); };
+        const timer = setTimeout(() => finish(null), timeoutMs);
+        const off = onNearby((e) => {
+          if (e.type === 'found' && !target && e.room === room && e.endpointId) {
+            target = e.endpointId;
+            void n.join({ endpointId: target, room }).catch(() => { target = ''; });
+          } else if (e.type === 'connected' && e.endpointId === target && !link) {
+            const id = target;
+            link = makeLink((d) => { void n.send(id, d); }, () => { off(); void n.drop(id); void n.stop(); });
+            finish(link);
+          } else if (e.type === 'message' && e.endpointId === target && typeof e.data === 'string') link?.deliver(e.data);
+          else if (e.type === 'disconnected' && e.endpointId === target) { if (link) { off(); link.closed(); } else target = ''; }
+        });
+        void n.discover({ room }).catch(() => finish(null));
+      });
+    },
+  };
+}
+
+/** The nearby transport this device has: the Android app's, the dev one with ?nearbyDev=1, else null. */
+export function nearbyTransport(scope: string): NearbyTransport | null {
+  return devNearbyOn() ? devNearbyTransport(scope) : nativeNearbyTransport();
+}
+
+/** ?nearbyDev=1 turns the dev transport on for this tab (kept in sessionStorage, so the game's own URL changes keep it). */
+function devNearbyOn(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (new URLSearchParams(window.location.search).get('nearbyDev') === '1') sessionStorage.setItem('mgNearbyDev', '1');
+    return sessionStorage.getItem('mgNearbyDev') === '1';
+  } catch {
+    return false;
+  }
+}
