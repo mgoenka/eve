@@ -2101,7 +2101,6 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               >
                 <Mic size={14} />
                 <Volume2 size={14} />
-                <span className="hidden sm:inline">Activate</span>
               </button>
             ) : (
               <button
@@ -2665,7 +2664,6 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               aria-label="Activate Eve"
             >
               <Mic size={14} />
-              <span className="hidden sm:inline">Activate</span>
             </button>
           ) : (
             <button

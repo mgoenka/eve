@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Sparkles, ArrowRight, MapPin, Utensils } from 'lucide-react';
+import { Sparkles, ArrowRight, MapPin, Utensils, BadgeDollarSign } from 'lucide-react';
 import { EveLogo } from './EveLogo';
 import type { CityContent } from '../data/cities';
 import { useOpenRules, useOpenSettings } from './RulesContext';
@@ -40,7 +40,7 @@ export function CityLanding({ city, onPlanInCity }: Props) {
             aria-label="Pricing"
             title="Pricing"
           >
-            Pricing
+            <BadgeDollarSign size={18} aria-hidden="true" />
           </a>
           </>
           )

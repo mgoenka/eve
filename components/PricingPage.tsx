@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Sparkles, Loader2 } from 'lucide-react';
+import { ArrowLeft, Check, Sparkles, Loader2 } from 'lucide-react';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, isNativeApp } from '../ui-kit';
@@ -84,7 +84,7 @@ export function PricingPage({ onBack }: Props) {
             aria-label="Back"
             title="Back"
           >
-            Back
+            <ArrowLeft size={18} aria-hidden="true" />
           </button>
           </>
         }

@@ -29,11 +29,11 @@ const APP_RULES: RuleSection[] = [
     // No speech recognition inside the Android app: Eve speaks, you type.
     items: isNativeApp()
       ? [
-          'Tap Activate to turn on Eve’s voice. Type what kind of evening you want; she asks for anything she still needs.',
+          'Tap the gold mic button at the top right to turn on Eve’s voice. Type what kind of evening you want; she asks for anything she still needs.',
           'Tap the speaker to mute her.',
         ]
       : [
-          'Tap Activate to turn on Eve’s voice and the mic. Tell Eve what kind of evening you want; she asks for anything she still needs.',
+          'Tap the gold mic button at the top right to turn on Eve’s voice and the mic. Tell Eve what kind of evening you want; she asks for anything she still needs.',
           'Talk over her any time to cut in. Tap the speaker to mute her and turn the mic off.',
         ],
   },
