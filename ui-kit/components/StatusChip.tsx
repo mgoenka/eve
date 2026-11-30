@@ -2,10 +2,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
+import { JOIN_NETWORK_HINT } from '../utils/joinCode';
 import { copyToClipboard } from '../utils/share';
 import { CopyIcon, QrCodeIcon } from './icons';
 import { LazyQRCode } from './LazyQRCode';
 import { Modal } from './Modal';
+import { withMojoMark } from './Mojo';
 
 export type ChipTone = 'neutral' | 'gold' | 'success' | 'warning' | 'danger' | 'info';
 const tones: Record<ChipTone, string> = {
@@ -37,8 +39,8 @@ export function StatusChip({ label, value, icon, tone = 'neutral', onClick, titl
   const body = (
     <>
       {icon ? <span className="inline-flex shrink-0" aria-hidden="true">{icon}</span> : null}
-      {label != null ? <span className="min-w-0 break-normal">{label}</span> : null}
-      {value != null ? <span className="font-semibold tabular-nums">{value}</span> : null}
+      {label != null ? <span className="min-w-0 break-normal">{withMojoMark(label)}</span> : null}
+      {value != null ? <span className="font-semibold tabular-nums">{withMojoMark(value)}</span> : null}
     </>
   );
   const cls = cx('inline-flex min-h-11 max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-full border px-3.5 py-1 text-sm leading-tight', tones[tone], className);
@@ -65,6 +67,11 @@ export interface RoomChipProps {
   /** Copy button (default true). */
   copy?: boolean;
   className?: string;
+}
+
+/** "Join on Wi-Fi or mobile data…" (JOIN_NETWORK_HINT), a quiet line for under a join QR code or room code. */
+export function JoinNetworkHint({ className }: { className?: string }) {
+  return <p className={cx('text-center text-xs text-mg-muted', className)}>{JOIN_NETWORK_HINT}</p>;
 }
 
 /** "Room ABCD" chip with 44px copy and QR buttons; the built-in QR sheet shows the join link large for a TV or phone. */
@@ -100,6 +107,7 @@ export function RoomChip({ code, label = 'Room', joinUrl, onQr, copy = true, cla
           <div className="flex flex-col items-center gap-3">
             <LazyQRCode value={joinUrl} size={240} label={`QR code to join ${code}`} />
             <p className="break-all text-center text-sm text-mg-muted">{joinUrl}</p>
+            <JoinNetworkHint />
           </div>
         </Modal>
       ) : null}

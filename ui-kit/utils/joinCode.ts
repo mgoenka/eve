@@ -1,4 +1,10 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
+/**
+ * Join screens say it: phones join a room over the internet (Cloud Run + Socket.IO), so any connection works and the
+ * phones don't have to share the host's Wi-Fi. Kit: <JoinNetworkHint /> and RoomChip's QR sheet.
+ */
+export const JOIN_NETWORK_HINT = 'Join on Wi-Fi or mobile data. Phones don’t need to share a network.';
+
 /** Room codes the games use: letters, digits, space, '-' and '_' (rooms.ts normalises case and spaces). */
 const SAFE_ROOM = /^[a-z0-9][a-z0-9 _-]*$/i;
 

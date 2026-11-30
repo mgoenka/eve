@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION d46fa7b 2026-11-28T20:05:51Z
+// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION 8566f0b 2026-11-30T04:32:58Z
 /**
  * Backup / sync server: a private-key record store (Firestore, or memory for local runs and tests) and an Express
  * router with rate limits, size caps and one-use link codes. The client is ui-kit/utils/backup.ts; the wire format

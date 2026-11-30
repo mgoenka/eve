@@ -6,6 +6,7 @@ import { isNativeApp } from '../utils/native';
 import { DownloadIcon } from './icons';
 import { IconButton } from './IconButton';
 import { Modal } from './Modal';
+import { withMojoMark } from './Mojo';
 
 /** Same shape as the apps' existing GAME_RULES / APP_RULES arrays. icon is optional. */
 export interface RuleSection {
@@ -148,7 +149,7 @@ export function RulesOverlay({ open = true, onClose, appName, sections = [], chi
               {section.items.map((item, i) => (
                 <li key={i} className="relative pl-5 text-sm leading-relaxed text-mg-text-2">
                   <span className="absolute left-0" style={accentStyle} aria-hidden="true">›</span>
-                  {item}
+                  {withMojoMark(item)}
                 </li>
               ))}
             </ul>

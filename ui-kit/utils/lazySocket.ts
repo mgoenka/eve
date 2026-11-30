@@ -19,6 +19,17 @@
  *  - `connect()` / `disconnect()` from the app always win: disconnect() stops any automatic resume.
  *  - Automated browsers (navigator.webdriver) add `mgTest=1` to the handshake, so the server's idle sweep lets go
  *    of them after 2 minutes.
+ *  - Mobile data (phones join over the internet, no shared Wi-Fi needed):
+ *    · `transports: ['websocket']` (what every app passes) becomes websocket first, then HTTP long-polling when a
+ *      websocket can't be opened (some mobile carriers, captive or office Wi-Fi block or time out websockets):
+ *      `transports: ['websocket', 'polling'], tryAllTransports: true`. A good network still uses only the websocket.
+ *      Needs Cloud Run session affinity with more than one instance (the multiplayer games have it, max 1 instance).
+ *      `{ pollingFallback: false }` keeps websocket only.
+ *    · When the network comes back (`online`) or the tab is shown while the socket is down and waiting out its
+ *      reconnect backoff, it tries again at once (a fresh attempt: the app's 'connect' and 'reconnect' listeners
+ *      fire and it rejoins by token; messages queued meanwhile, like a join, are still sent).
+ *    · Socket.IO's own defaults stay: 20 s connect timeout, reconnect forever with 1–5 s randomized backoff. The
+ *      server keeps a seat for its grace period (server-kit/rooms: 10 min), so a brief drop keeps the seat.
  */
 
 import { isAutomatedBrowser } from './testMode';
@@ -43,6 +54,19 @@ interface RealSocket {
 export interface LazySocketOptions {
   /** Disconnect after the tab has been hidden this long (default 5 min; 0 = never). */
   hiddenDisconnectMs?: number;
+  /** Websocket-only apps fall back to HTTP long-polling when a websocket can't be opened (default true). */
+  pollingFallback?: boolean;
+}
+
+/**
+ * The Socket.IO options actually used: `transports: ['websocket']` alone gets the long-polling fallback (websocket is
+ * still tried first). Anything else the app passes is kept as is.
+ */
+export function withTransportFallback(ioOptions: Record<string, unknown>, pollingFallback = true): Record<string, unknown> {
+  const t = ioOptions.transports;
+  const wsOnly = Array.isArray(t) && t.length === 1 && t[0] === 'websocket';
+  if (!pollingFallback || !wsOnly) return ioOptions;
+  return { ...ioOptions, transports: ['websocket', 'polling'], tryAllTransports: true };
 }
 
 export const IDLE_DISCONNECT_EVENT = 'idle-disconnect';
@@ -108,7 +132,7 @@ export function createLazySocket<S>(
     loading ??= load().then((m) => {
       // Test browsers say so in the handshake: the server drops their idle sockets after 2 min, not 15.
       const query = isAutomatedBrowser() ? { ...((ioOptions.query as Record<string, string>) || {}), mgTest: '1' } : ioOptions.query;
-      const s = m.io({ ...ioOptions, ...(query ? { query } : {}), autoConnect: false }) as unknown as RealSocket;
+      const s = m.io({ ...withTransportFallback(ioOptions, opts.pollingFallback ?? true), ...(query ? { query } : {}), autoConnect: false }) as unknown as RealSocket;
       addInternal(s);
       real = s;
       for (const p of pending.splice(0)) p.op(s);
@@ -117,14 +141,28 @@ export function createLazySocket<S>(
     return loading;
   };
 
-  const resume = () => {
-    if (!suspended || !wantConnected) return;
+  const resume = (): boolean => {
+    if (!suspended || !wantConnected) return false;
     suspended = false;
     resuming = true;
     run((s) => {
       if (s.sendBuffer) s.sendBuffer.length = 0;
       if (!s.active) s.connect();
     });
+    return true;
+  };
+
+  /**
+   * The app wants a connection, the socket is down and Socket.IO is waiting out its reconnect backoff: try now (the
+   * network just came back, or the player is looking again). disconnect() on a socket that isn't connected fires no
+   * 'disconnect' event; it only cancels the pending attempt, and connect() opens a fresh one. Queued messages stay.
+   */
+  const kick = () => {
+    if (!real || !wantConnected || suspended || real.connected || !real.active) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    resuming = true; // a fresh connection: fire the app's manager 'reconnect' listeners too
+    real.disconnect();
+    real.connect();
   };
 
   const suspend = () => {
@@ -139,9 +177,10 @@ export function createLazySocket<S>(
       if (document.visibilityState === 'hidden') {
         if (hiddenMs > 0) hiddenTimer = setTimeout(suspend, hiddenMs);
       } else {
-        resume();
+        if (!resume()) kick();
       }
     });
+    window.addEventListener('online', kick);
     const onInput = () => { if (suspended && document.visibilityState === 'visible') resume(); };
     window.addEventListener('pointerdown', onInput, { passive: true });
     window.addEventListener('keydown', onInput);

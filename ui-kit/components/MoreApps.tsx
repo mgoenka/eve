@@ -17,7 +17,8 @@ export interface MoreAppsProps {
 /**
  * A quiet row of sibling apps for the end of a game or under a result: name, one line and a link. On the
  * website the links go to each app and a "See all" link goes to the hub; inside the Android app they open the
- * Play listings (never web pages, so no outside purchase links), and apps not on Play are left out.
+ * app itself when it is installed (the shell does that), else its Play listing (never web pages, so no outside purchase
+ * links), and apps not on Play are left out.
  */
 export function MoreApps({ title = "More from Mohit's Creations", count = 3, kind, className }: MoreAppsProps) {
   const native = isNativeApp();

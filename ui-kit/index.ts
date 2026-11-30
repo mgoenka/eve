@@ -6,7 +6,7 @@ export { AppHeader } from './components/AppHeader';
 export type { AppHeaderProps, HeaderMenuItem } from './components/AppHeader';
 export { AppFooter } from './components/AppFooter';
 export type { AppFooterProps } from './components/AppFooter';
-export { StatusChip, RoomChip } from './components/StatusChip';
+export { StatusChip, RoomChip, JoinNetworkHint } from './components/StatusChip';
 export type { StatusChipProps, RoomChipProps, ChipTone } from './components/StatusChip';
 export { PlayerSetupRow } from './components/PlayerSetupRow';
 export type { PlayerSetupRowProps } from './components/PlayerSetupRow';
@@ -138,7 +138,7 @@ export {
   NOTIFICATION_EVENT,
 } from './utils/nativeShell';
 export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, NativePermission, NativeDailyReminder, NotificationOpenDetail } from './utils/nativeShell';
-export { parseJoinCode } from './utils/joinCode';
+export { parseJoinCode, JOIN_NETWORK_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
 export { registerSeatPush, notifySeats, pushConsent, setPushConsent, PUSH_CONSENT_KEY, PUSH_ALLOWED_EVENT, PUSH_CONSENT_EVENT } from './utils/pushClient';
 export type { PushConsent, PushSocketLike, RegisterSeatPushOptions, NotifySeatsInput, NotifyKind } from './utils/pushClient';
@@ -191,6 +191,6 @@ export type { Backup, BackupOptions, BackupStatus, BackupKeySpec, BackupKeysOpti
 export { formatKey, normalizeKey, normalizeLinkCode } from './utils/backupProtocol';
 export type { SyncRecord, BackupFile } from './utils/backupProtocol';
 
-// Mojo (₥): the play currency of every game.
-export { Mojo } from './components/Mojo';
-export { MOJO_NAME, MOJO_SYMBOL, MOJO_FONT_STACK, MOJO_RULE_LINE, formatMojo, mojoWords, mojoRuleSection, type MojoFormatOptions } from './utils/mojo';
+// Mojo: the play currency of every game. On screen an uppercase-M mark (<Mojo>, <MojoSign>, <MojoText>); plain text ₥.
+export { Mojo, MojoSign, MojoText, withMojoMark } from './components/Mojo';
+export { MOJO_NAME, MOJO_SYMBOL, MOJO_FONT_STACK, MOJO_MARK, MOJO_RULE_LINE, formatMojo, mojoWords, mojoSpoken, splitMojoSign, splitMojoAmounts, mojoRuleSection, type MojoFormatOptions, type MojoMarkWeight } from './utils/mojo';

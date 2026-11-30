@@ -434,6 +434,17 @@ sent anywhere. `LazyQRCode` splits the encoder (~4 kB gz) into its own chunk wit
 Props: `value`, `size` (200), `ecc` `L|M|Q|H` ('M'), `margin` (2 modules), `color` (#0a0a0b), `background` (#fff),
 `label` ('QR code'). Static version: `import { QRCode } from './ui-kit/components/QRCode'`.
 
+### Mojo: `Mojo`, `MojoText`, `MojoSign` (+ `utils/mojo.ts`)
+Mojo, the play currency, has its own on-screen mark: an **uppercase M with one slanted stroke** (`MOJO_MARK`, an SVG
+path, so it looks the same in every font, browser and Android WebView; inherits colour and size, sits on the
+baseline). `<Mojo amount={1200} />` (`signed`, `compact`, `locale`, `weight: 'regular' | 'bold'`; use `bold` in bold
+text) · `<MojoText text={`Bet ${formatMojo(50)} on Red`} />` draws every ₥ in a string as the mark · `<MojoSign />` · kit RulesOverlay items, StatusChip label/value and toast messages draw a ₥ string with the mark on their own (`withMojoMark`)
+is the mark alone. Screen readers hear "1,200 mojo" (`mojoWords`, `mojoSpoken` for strings).
+**Plain text keeps ₥** (U+20A5): `formatMojo()` strings, share text, store listings, the rule line, notifications and
+document titles can't draw the mark and Unicode has no uppercase form, so they stay `₥1,200`. Before/after:
+`docs/mojo-uppercase-m.png`. Text inside an SVG `<text>` (a wheel slice) can't hold the mark: keep `MOJO_FONT_STACK`
+there, or draw `MOJO_MARK.paths` as a `<path>` next to the text.
+
 ### Icons
 `HelpIcon`, `SettingsIcon`, `CloseIcon`, `DownloadIcon`, `ShareIcon`, `CopyIcon`, `CheckIcon`, `AlertIcon`, `InfoIcon`,
 `WifiOffIcon`, `VolumeOnIcon`, `VolumeOffIcon`, `RefreshIcon`, `FlagIcon`, `MoreIcon`, `CoinsIcon`, `SparklesIcon`,
@@ -524,6 +535,11 @@ hidden tab (`{ hiddenDisconnectMs }`) it disconnects and reconnects when the tab
 sweep (`server-kit/idle-sockets`, `'idle-disconnect'`) it reconnects on the next tap/key or when the tab is shown.
 Those reconnects fire the app's `'connect'` and `socket.io` `'reconnect'` listeners, so rejoin-by-token code keeps
 working; messages queued while suspended are dropped. `disconnect()` from the app stops any resume.
+Mobile data: `transports: ['websocket']` gets an HTTP long-polling fallback when a websocket can't be opened
+(`tryAllTransports`; websocket is still tried first; `{ pollingFallback: false }` as the third argument keeps websocket
+only), and a socket waiting out its reconnect backoff tries again at once when the network comes back (`online`) or the
+tab is shown. Join screens: `<JoinNetworkHint />` / `JOIN_NETWORK_HINT` ("Join on Wi-Fi or mobile data…") under a QR or
+room code; `RoomChip`'s QR sheet shows it.
 
 ### Free AI test mode (browser side, automatic)
 `utils/testMode.ts` runs on import of the kit: in an automated browser (`navigator.webdriver`: Playwright, Puppeteer,

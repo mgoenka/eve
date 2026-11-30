@@ -73,6 +73,9 @@ const inStore = (a: CatalogApp, platform: 'android' | 'ios') => (platform === 'i
 /**
  * Where a catalog link should go: the website on the web; inside the app, its store listing: Google Play on
  * Android, the App Store on iOS (Apple doesn't allow Play links; null until the app has an `appStore` id).
+ * Android: the shell (native-apps template, release after 3.11) opens the app itself instead of this Play listing when
+ * it is installed (it recognises our own packages' listing URLs), so the link stays the Play URL: older shells
+ * and phones without the app still get the listing.
  */
 export function appLink(app: CatalogApp, native: boolean = isNativeApp(), platform: 'android' | 'ios' = nativePlatform() ?? 'android'): string | null {
   if (!native) return app.url;
