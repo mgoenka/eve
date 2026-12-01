@@ -7,7 +7,7 @@ import type { SuggestSpecialResponse } from '../services/eveService';
 import { EveLogo } from './EveLogo';
 import { BRAND_KEY, loadBrand, saveBrand, shouldSaveBrand } from '../lib/brandStore';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, CreditsChip, IconButton, ReportContentButton, isNativeApp, speculativeAiAllowed, useCredits } from '../ui-kit';
+import { AppFooter, AppHeader, CreditsChip, IconButton, ReportContentButton, isNativeApp, speculativeAiAllowed, trackPulse, useCredits } from '../ui-kit';
 
 interface Props {
   onSwitchToDiner: () => void;
@@ -273,6 +273,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         fresh: regenerating,
       }, { signal: ctrl.signal });
       setPack(result);
+      trackPulse('use'); // a restaurant content pack made (usage counts, nothing personal)
 
       if (result.reel.fullVoiceoverScript) {
         synthesize(result.reel.fullVoiceoverScript, 'reel')
