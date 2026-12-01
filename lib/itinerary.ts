@@ -19,6 +19,17 @@ const KIND_LABEL: Record<string, string> = {
 const oneLine = (s: unknown, max: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /**
+ * The evening's date for a shared message: "Tonight, Tue, Dec 1". A friend may read the message a day later, so the
+ * calendar date always comes along; `relative` is the app's own "Tonight" / "Tomorrow" (or the date itself).
+ */
+export function shareWhen(iso: string, relative: string, locale?: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return relative;
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(y!, m! - 1, d!, 18).toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });
+  return !relative || relative === date ? date : `${relative}, ${date}`;
+}
+
+/**
  * "Title\nCity · Tonight\n7:30 PM  Venue (dinner)\n…\nPlanned by Eve". Six stops at most, each line capped, so the
  * message stays short enough for any chat app.
  */
