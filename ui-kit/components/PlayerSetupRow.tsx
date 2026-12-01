@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
 import { capFirst } from '../utils/names';
 import { CloseIcon, MinusIcon, PlusIcon } from './icons';
+import { EditableNumber } from './EditableNumber';
 
 export interface PlayerSetupRowProps {
   name: string;
@@ -114,9 +115,15 @@ export function PlayerSetupRow({
           >
             <MinusIcon size={18} />
           </button>
-          <span className="min-w-10 text-center font-mono text-base font-semibold text-mg-text" aria-live="polite">
-            {stepper.format ? stepper.format(stepper.value) : stepper.value}
-          </span>
+          {(() => {
+            const shown = stepper.format ? stepper.format(stepper.value) : stepper.value;
+            // Tap the number to type it (a custom, non-text format stays read-only).
+            return typeof shown === 'string' || typeof shown === 'number' ? (
+              <EditableNumber value={stepper.value} min={stepper.min ?? -999} max={stepper.max ?? 999} label={stepper.label} onChange={stepper.onChange} disabled={disabled} format={stepper.format ? () => String(shown) : undefined} className="w-12 font-mono text-base font-semibold text-mg-text py-1" />
+            ) : (
+              <span className="min-w-10 text-center font-mono text-base font-semibold text-mg-text" aria-live="polite">{shown}</span>
+            );
+          })()}
           <button
             type="button"
             aria-label={`${stepper.label}: more`}

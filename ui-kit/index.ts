@@ -4,13 +4,15 @@
 // components
 export { AppHeader } from './components/AppHeader';
 export type { AppHeaderProps, HeaderMenuItem } from './components/AppHeader';
-export { AppFooter } from './components/AppFooter';
+export { AppFooter, lastUpdatedText } from './components/AppFooter';
 export type { AppFooterProps } from './components/AppFooter';
 export { StatusChip, RoomChip, JoinNetworkHint } from './components/StatusChip';
 export type { StatusChipProps, RoomChipProps, ChipTone } from './components/StatusChip';
 export { PlayerSetupRow } from './components/PlayerSetupRow';
 export type { PlayerSetupRowProps } from './components/PlayerSetupRow';
 export { EditablePlayerName } from './components/EditablePlayerName';
+// The number in a − n + stepper: tap to type a value.
+export { EditableNumber } from './components/EditableNumber';
 export type { EditablePlayerNameProps, PlayerColorOption } from './components/EditablePlayerName';
 export { GameHero } from './components/GameHero';
 export type { GameHeroProps } from './components/GameHero';

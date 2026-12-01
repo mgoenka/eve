@@ -5,7 +5,7 @@ import { cx } from '../utils/cx';
 import { isNativeApp } from '../utils/native';
 
 export interface AppFooterProps {
-  /** Build / "Last updated" text. Hidden inside the Android app (store builds don't show web build info). */
+  /** Replaces the "Last Updated …" text (default: when this page was built). Hidden inside the Android app. */
   buildInfo?: ReactNode;
   /** More links after Privacy and Terms, e.g. [{ label: 'Contact', href: 'mailto:…' }]. */
   links?: Array<{ label: string; href: string }>;
@@ -25,23 +25,41 @@ function external(href: string): boolean {
   }
 }
 
-const link = 'inline-flex min-h-11 items-center px-2 text-mg-muted underline-offset-2 hover:text-mg-text hover:underline';
+/** "Last Updated: December 2, 2026 3:04 PM PST": when this page was built (the same line every app's footer shows). */
+export function lastUpdatedText(d: Date = new Date(typeof document !== 'undefined' ? document.lastModified : Date.now())): string {
+  if (Number.isNaN(d.getTime())) return '';
+  return `Last Updated: ${d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}`;
+}
 
-/** Page footer: © Mohit's Creations, Privacy and Terms (44px targets, 12px text), optional build info (web only). */
+// Small text like the rest of the bar; an invisible hit area makes each link a 44 px target without changing the look.
+const link = "relative text-mg-muted transition-colors hover:text-mg-text before:absolute before:-inset-x-1.5 before:-inset-y-4 before:content-['']";
+
+/**
+ * The footer every app and game shows (Mohit 2026-12-02: "the footer should look the same across all the websites"):
+ * a thin top border, then "Last Updated …" · "© year Mohit's Creations" · "Privacy Policy · Terms", stacked and
+ * centred on phones, three columns from sm up. buildInfo replaces the Last Updated text (hidden inside the Android
+ * app, as store builds don't show web build info); children go above the bar (an app's own sign-off line).
+ */
 export function AppFooter({ buildInfo, links = [], children, className }: AppFooterProps) {
-  const all = [{ label: 'Privacy', href: PRIVACY_URL }, { label: 'Terms', href: TERMS_URL }, ...links];
+  const all = [{ label: 'Privacy Policy', href: PRIVACY_URL }, { label: 'Terms', href: TERMS_URL }, ...links];
+  const info = buildInfo ?? lastUpdatedText();
   return (
-    <footer className={cx('relative z-[1] mx-auto w-full max-w-mg-content px-4 py-4 text-center text-mg-2xs text-mg-subtle', className)}>
-      {children}
-      <nav aria-label="Legal" className="flex flex-wrap items-center justify-center gap-x-1">
-        <span className="px-2">© {new Date().getFullYear()} {COPYRIGHT}</span>
-        {all.map((l) => (
-          <a key={l.href} href={l.href} {...(external(l.href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={link}>
-            {l.label}
-          </a>
-        ))}
-      </nav>
-      {buildInfo && !isNativeApp() ? <p className="mt-1">{buildInfo}</p> : null}
+    <footer className={cx('relative z-10 mt-auto w-full border-t border-mg-border-subtle px-4 py-3 print:hidden', className)}>
+      {children ? <div className="mb-2 flex justify-center text-center">{children}</div> : null}
+      <div className="flex flex-col items-center gap-1 text-center text-[10px] text-mg-muted sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-2 sm:text-left">
+        <span className="sm:justify-self-start">{info && !isNativeApp() ? info : null}</span>
+        <span className="sm:justify-self-center">&copy; {new Date().getFullYear()} {COPYRIGHT}</span>
+        <nav aria-label="Legal" className="flex items-center gap-2 sm:justify-self-end">
+          {all.map((l, i) => (
+            <span key={l.href} className="flex items-center gap-2">
+              {i > 0 ? <span aria-hidden="true">·</span> : null}
+              <a href={l.href} {...(external(l.href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={link}>
+                {l.label}
+              </a>
+            </span>
+          ))}
+        </nav>
+      </div>
     </footer>
   );
 }
