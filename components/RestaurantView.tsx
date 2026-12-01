@@ -482,6 +482,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               <input
                 type="text"
                 value={name}
+                maxLength={120}
                 onChange={(e) => setName(e.target.value)}
                 onFocus={(e) => { if (e.target.value === seed.name) e.target.select(); }}
                 placeholder={seed.name}
@@ -495,6 +496,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               <input
                 type="text"
                 value={city}
+                maxLength={120}
                 onChange={(e) => setCity(e.target.value)}
                 onFocus={(e) => { if (e.target.value === seed.city) e.target.select(); }}
                 placeholder={seed.city}
@@ -508,6 +510,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               <input
                 type="text"
                 value={cuisine}
+                maxLength={40}
                 onChange={(e) => setCuisine(e.target.value as Cuisine)}
                 onFocus={(e) => { if (e.target.value === seed.cuisine) e.target.select(); }}
                 placeholder="Eve infers from name + city"
@@ -525,6 +528,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               <input
                 type="text"
                 value={voice}
+                maxLength={300}
                 onChange={(e) => setVoice(e.target.value)}
                 onFocus={(e) => { if (e.target.value === seed.voice) e.target.select(); }}
                 placeholder={seed.voice}
@@ -540,6 +544,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
             <textarea
               rows={2}
               value={signature}
+              maxLength={400}
               onChange={(e) => setSignature(e.target.value)}
               onFocus={(e) => { if (e.target.value === seed.signatureDishes) e.target.select(); }}
               placeholder={seed.signatureDishes}
@@ -589,6 +594,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                 </label>
                 <input
                   value={dishName}
+                  maxLength={80}
                   onChange={(e) => setDishName(e.target.value)}
                   placeholder={suggesting ? 'Eve is reading your reviews…' : (suggestion?.dishName || 'Eve will pick one')}
                   className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] ${
@@ -604,6 +610,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                 </label>
                 <input
                   value={dishDescription}
+                  maxLength={400}
                   onChange={(e) => setDishDescription(e.target.value)}
                   placeholder={suggestion?.dishDescription || 'e.g. Made with the new spice blend, small batch'}
                   className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] ${

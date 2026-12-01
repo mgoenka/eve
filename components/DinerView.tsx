@@ -2347,6 +2347,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     type="text"
                     aria-label="Location"
                     value={city === SUGGESTED_CITY ? '' : city}
+                    maxLength={120}
                     onChange={(e) => setCity(e.target.value || SUGGESTED_CITY)}
                     onFocus={(e) => {
                       // Clearing on focus prevents "Indian" + typing → "IndianChinese".
@@ -2455,6 +2456,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   type="text"
                   aria-label="Cuisine"
                   value={cuisinePref}
+                  maxLength={60}
                   onChange={(e) => setCuisinePref(e.target.value)}
                   placeholder="any cuisine, or pick from below"
                   list="cuisine-suggestions"
@@ -2535,6 +2537,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               <textarea
                 aria-label="Tell Eve more"
                 value={freeText}
+                maxLength={500}
                 onChange={(e) => setFreeText(e.target.value)}
                 placeholder="Indian or Italian dinner, dessert nearby, then a quiet garden walk under stringlights..."
                 rows={3}
@@ -3066,6 +3069,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             <input
               type="text"
               value={chatInput}
+              maxLength={500}
               onChange={(e) => setChatInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && sendChat()}
               placeholder='e.g. "swap dessert for live music" or "make it walking only"'
