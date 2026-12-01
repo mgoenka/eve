@@ -25,6 +25,29 @@ export const AI_STARTER_CREDITS = 100;
 export const CREDITS_BALANCE_URL = '/api/credits/balance';
 export const BALANCE_HEADER = 'X-MG-Credits-Balance';
 export const CHARGED_HEADER = 'X-MG-Credits-Charged';
+/** One id per AI action, sent on every retry of it: the server answers a retry with the first try's result, charged once. */
+export const REQUEST_ID_HEADER = 'X-MG-Request-Id';
+
+/** A new X-MG-Request-Id value (22+ URL-safe characters). */
+export function newRequestId(): string {
+  try {
+    const c = (globalThis as { crypto?: Crypto }).crypto;
+    if (c?.randomUUID) return c.randomUUID().replace(/-/g, '');
+    if (c?.getRandomValues) return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    /* no Web Crypto */
+  }
+  return Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+
+const sameOriginUrl = (url: string): boolean => {
+  try {
+    const base = typeof location !== 'undefined' ? location.href : 'http://localhost/';
+    return new URL(url, base).origin === new URL(base).origin;
+  } catch {
+    return false;
+  }
+};
 /** JSON `error` code of the server's HTTP 402. */
 export const INSUFFICIENT_CREDITS = 'insufficient_credits';
 
@@ -479,6 +502,9 @@ export async function aiFetchJson<T = unknown>(url: string, options: AiFetchJson
   const metered = creditsEnabled();
   const headers = new Headers(fetchOptions.headers);
   if (metered) for (const [k, v] of Object.entries(creditsHeaders())) headers.set(k, v);
+  // The same id on every try of this action (fetchJson's retries, the retry after a top-up): a retry after a
+  // timeout gets the answer the server was still working on, instead of a second AI call and a second charge.
+  if (metered && !headers.has(REQUEST_ID_HEADER) && sameOriginUrl(url)) headers.set(REQUEST_ID_HEADER, newRequestId());
   const call = () =>
     fetchJson<T>(url, {
       ...fetchOptions,
@@ -642,6 +668,7 @@ export async function buyCredits(packId: string, credits?: number, extras?: Purc
     return;
   }
   if ((extras?.gift || extras?.tipUsd) && provider.id !== 'web') return; // website only (Play policy)
+  if (state.buying !== null) return; // a fast double tap (before the buttons re-render as busy) starts one purchase
   setState({ buying: buyingKey(packId, extras) });
   await provider.purchase(packId, credits, extras);
 }

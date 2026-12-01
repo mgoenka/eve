@@ -1,18 +1,22 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 /**
  * Pulse from app code: anonymous usage counts (see ui-kit/pulse.js and server-kit/pulse).
- *   trackPulse('use')            something got made or done (a recipe, a plan, a spin…)
+ *   trackPulse('use', 'spin')    something got made or done (a recipe, a plan, a spin…), by feature
  *   trackGamePulse(scoreCard)    a game finished; ResultsCard already calls this
  * Both are no-ops where pulse.js isn't loaded (dev server, tests, automated browsers).
  */
 import type { ScoreCardData } from './scoreCard';
 
-type PulseFn = (event: 'game' | 'use', fingerprint?: string) => void;
+type PulseFn = (event: 'game' | 'use', extra?: string) => void;
 const pulse = (): PulseFn | undefined => (typeof window !== 'undefined' ? (window as unknown as { mgPulse?: PulseFn }).mgPulse : undefined);
 
-export function trackPulse(event: 'use' | 'game' = 'use') {
+/**
+ * `feature` (for 'use'): which feature was used, an app-chosen name (lowercase, digits, '-', ≤ 24 characters, e.g.
+ * 'spin', 'daily', 'ai-theme'), so the stats page can show what people do. Never user text.
+ */
+export function trackPulse(event: 'use' | 'game' = 'use', feature?: string) {
   try {
-    pulse()?.(event);
+    pulse()?.(event, event === 'use' && feature && /^[a-z][a-z0-9-]{0,23}$/.test(feature) ? feature : undefined);
   } catch {
     /* never let stats break the app */
   }

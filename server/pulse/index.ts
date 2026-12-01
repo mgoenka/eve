@@ -1,11 +1,11 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 70e496f 2026-11-30T17:09:30Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 28dc988 2026-12-01T09:02:39Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
  * The browser side is ui-kit/pulse.js. vite-plugin-mg adds it to every app's index.html at build time, and the
  * website loads it by hand. It keeps a random device id in localStorage (no cookie) and sends tiny beacons:
  *   open  a session started (page load, or back after 30 minutes away)
- *   game  a game finished (ResultsCard)       use   something got made or done (apps call trackPulse("use"))
+ *   game  a game finished (ResultsCard)       use   something got made or done (apps call trackPulse("use", "<feature>"))
  *   time  seconds the page was visible since the last beacon
  * Nothing typed, no names, no IP stored. The device id is hashed with the app before it is stored.
  *
@@ -67,7 +67,12 @@ export interface Hit {
   me?: boolean;
   /** Fingerprint of a finished game (every screen in a party game shows the same results), for "game". */
   g?: string;
+  /** Which feature was used, for "use" (an app-chosen name like "spin" or "daily"; never user text). */
+  k?: string;
 }
+
+/** Feature names in "use" beacons: lowercase, digits and '-', starting with a letter, at most 24 characters. */
+export const FEATURE_RE = /^[a-z][a-z0-9-]{0,23}$/;
 
 export const dayKey = (t = Date.now()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
@@ -130,6 +135,7 @@ export function parseHit(raw: unknown, ownHost?: string): Hit | null {
   if (typeof v.pg === "string" && /^[a-z0-9-]{0,30}$/.test(v.pg)) hit.pg = v.pg || "home";
   if (v.me === true || v.me === 1) hit.me = true;
   if (hit.e === "game" && typeof v.g === "string" && /^[a-f0-9]{16}$/.test(v.g)) hit.g = v.g;
+  if (hit.e === "use" && typeof v.k === "string" && FEATURE_RE.test(v.k)) hit.k = v.k;
   return hit;
 }
 
@@ -176,6 +182,8 @@ export function plan(hit: Hit, dev: Device | null, now: number, freshGame = true
     if (hit.tz) dims.tz = { [hit.tz]: 1 };
     if (hit.pg) dims.page = { [hit.pg]: 1 };
   }
+  // Which features get used (day docs: feature.<name>), so the stats show what people actually do in each app.
+  if (hit.e === "use" && hit.k && !mine) dims.feature = { [hit.k]: 1 };
   const totals: Record<string, number> = hit.e === "game" && !freshGame ? {} : { [counter]: amount };
   if (isNew) totals.users = 1;
 

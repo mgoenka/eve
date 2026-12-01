@@ -83,6 +83,12 @@ export interface BackupOptions {
   family?: boolean;
   /** Where the family record is read / written. Default: the Android shell's bridge, else `${endpoint}/family`. */
   familyTransport?: FamilyTransport;
+  /**
+   * Upgrade a record that came from the cloud or a file before it is stored: another device may run an older (or
+   * newer) version of the app whose data has another shape. Return the record to keep (changed or not), or null to
+   * leave it out. A throw counts as null. (backupKeys apps: use BackupKeySpec.migrate instead.)
+   */
+  migrate?: (rec: SyncRecord) => SyncRecord | null;
 }
 
 /** Reads every family record this app can see, and stores this app's own. */
@@ -365,6 +371,17 @@ export function createBackup(opts: BackupOptions): Backup {
     }
   }
 
+  /** opts.migrate on a record from the network or a file (tombstones pass through). */
+  const migrateRec = (r: SyncRecord | null): SyncRecord | null => {
+    if (!r || r.deleted || !opts.migrate) return r;
+    try {
+      const m = opts.migrate(r);
+      return m && m.id === r.id ? m : null;
+    } catch {
+      return null;
+    }
+  };
+
   // ---------- sync ----------
   const errorText = (e: unknown) => {
     if (e instanceof FetchError) {
@@ -442,6 +459,13 @@ export function createBackup(opts: BackupOptions): Backup {
             dirty.delete(id);
             continue;
           }
+          // A record the server would refuse (bad id or kind, data that isn't an object) fails the whole push with
+          // 400 every time, so nothing would back up again: keep it on this device only, like an oversized one.
+          if (!cleanRecord(wire, opts.kinds)) {
+            console.warn(`[backup] ${app}: record ${id} (${r.kind}) is not a valid backup record; not backed up`);
+            dirty.delete(id);
+            continue;
+          }
           if (batch.length && bytes + size > LIMITS.pushBytes) break;
           bytes += size;
           batch.push(wire);
@@ -466,7 +490,7 @@ export function createBackup(opts: BackupOptions): Backup {
         for (const [id, at] of sentAt) if (db.records[id]?.updatedAt === at) dirty.delete(id);
         for (const raw of res.records ?? []) {
           const clean = cleanRecord(raw, opts.kinds);
-          const r = clean && (await open(clean));
+          const r = clean && migrateRec(await open(clean));
           if (!r) continue;
           const local = db.records[r.id];
           if (adopting) adopting.add(r.id);
@@ -589,10 +613,13 @@ export function createBackup(opts: BackupOptions): Backup {
     } finally {
       running = null;
       adopting = null;
+      // Also when the pull failed (network dropped mid-switch): the key is already switched, so without this the
+      // records only on this device (and edits not yet backed up) were never pushed to it. They go up on the next
+      // sync, newest copy winning for the ones the pull didn't reach.
+      for (const id of local) if (!seen.has(id)) dirty.add(id);
+      persistNow();
+      emit();
     }
-    for (const id of local) if (!seen.has(id)) dirty.add(id);
-    persistNow();
-    emit();
     await syncNow();
     return true;
   }
@@ -740,7 +767,9 @@ export function createBackup(opts: BackupOptions): Backup {
     runBefore();
     const now = Date.now();
     const done: SyncRecord[] = [];
-    for (const r of parsed) {
+    for (const raw of parsed) {
+      const r = migrateRec(raw);
+      if (!r) continue;
       const rec = { ...r, updatedAt: Math.max(now, (db.records[r.id]?.updatedAt ?? 0) + 1) };
       store(rec);
       dirty.add(r.id);
@@ -826,6 +855,13 @@ export interface BackupKeySpec {
    * deleted, and a plain key keeps the newer value, until the next page load.
    */
   live?: boolean;
+  /**
+   * Upgrade a value synced from another device or a file before it is written to localStorage (another device may
+   * run an older app version with an older shape): the whole key's parsed JSON, or one item of an itemId list / map.
+   * Return the value to store, or undefined to skip it (a throw counts as undefined). Plain keys that aren't JSON
+   * are passed as the raw string.
+   */
+  migrate?: (value: unknown) => unknown;
 }
 
 export interface BackupKeysOptions {
@@ -851,6 +887,38 @@ export function hashString(s: string): string {
     h2 ^= h2 >>> 15;
   }
   return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Three-way merge of JSON objects by top-level field: `local` is an edit of `base` made without knowing `remote`
+ * (the newer copy that came in meanwhile). Fields local changed (or added / removed) are local's, the rest are
+ * remote's. undefined when the values aren't all objects, or when nothing of remote's would survive (local wins).
+ */
+export function merge3(base: unknown, remote: unknown, local: unknown): unknown {
+  if (!isPlainObject(base) || !isPlainObject(remote) || !isPlainObject(local)) return undefined;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const out: Record<string, unknown> = { ...remote };
+  let keptRemote = false;
+  for (const k of new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])) {
+    const has = Object.prototype.hasOwnProperty.call(local, k);
+    if (!same(local[k], base[k]) || (has !== Object.prototype.hasOwnProperty.call(base, k))) {
+      if (has) Object.defineProperty(out, k, { value: local[k], enumerable: true, writable: true, configurable: true });
+      else delete out[k];
+    } else if (!same(local[k], remote[k])) keptRemote = true;
+  }
+  return keptRemote ? out : undefined;
+}
+
+/** merge3 on stored JSON text; null when it doesn't apply. */
+function mergeJsonText(base: string, remote: string, local: string): string | null {
+  try {
+    const m = merge3(JSON.parse(base), JSON.parse(remote), JSON.parse(local));
+    return m === undefined ? null : JSON.stringify(m);
+  } catch {
+    return null;
+  }
 }
 
 const slug = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 40);
@@ -884,12 +952,18 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
   }
   const lastRaw = new Map<string, string | null>();
   /** Background changes the app's in-memory copy may not know about (non-live keys, this page load only). */
-  const bgAdded = new Map<string, { item: unknown; pos: number; name?: string; prev?: string }>();
+  // prev / base: what the app's in-memory copy holds (hash / value); item / raw: the newer copy that came in.
+  const bgAdded = new Map<string, { item: unknown; pos: number; name?: string; prev?: string; base?: unknown }>();
   const bgDeleted = new Map<string, string>();
-  const bgWhole = new Map<string, { prev: string; raw: string }>();
+  const bgWhole = new Map<string, { prev: string; raw: string; base: string | null }>();
   const saveSeen = () => safeSet(seenKey, JSON.stringify(seen));
 
-  const wholeId = (spec: BackupKeySpec) => `k_${slug(spec.key)}`.padEnd(6, '_');
+  // Plain keys are named by their slug (unchanged for every key in use: all short and distinct); a key whose slug is
+  // cut short or matches another key's (`a:b` and `a-b`) gets a hash in its name so the two never share a record.
+  const slugCount = new Map<string, number>();
+  for (const sp of specs) slugCount.set(slug(sp.key), (slugCount.get(slug(sp.key)) ?? 0) + 1);
+  const wholeId = (spec: BackupKeySpec) =>
+    spec.key.length <= 40 && slugCount.get(slug(spec.key)) === 1 ? `k_${slug(spec.key)}`.padEnd(6, '_') : `k_${slug(spec.key).slice(0, 30)}_${hashString(spec.key)}`;
   const itemRecId = (spec: BackupKeySpec, id: string) => `i_${hashString(spec.key).slice(0, 8)}_${hashString(id)}`;
   const isItems = (s: BackupKeySpec) => !!s.itemId || !!s.map;
 
@@ -943,7 +1017,16 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
           announce(spec.key);
           continue;
         }
-        bgWhole.delete(spec.key);
+        // The app changed its old copy (it read the key before the background change): when both are JSON objects,
+        // merge field by field: the fields the app changed are its own, the others keep the background change.
+        const merged = bg && raw != null && bg.base != null ? mergeJsonText(bg.base, bg.raw, raw) : null;
+        if (bg && merged !== null && raw != null) {
+          bgWhole.set(spec.key, { prev: hashString(raw), raw: merged, base: raw });
+          safeSet(spec.key, merged);
+          lastRaw.set(spec.key, merged);
+          raw = merged;
+          announce(spec.key);
+        } else bgWhole.delete(spec.key);
         const h = raw == null ? '' : hashString(raw);
         if ((seen[id] ?? '') === h) continue;
         seen[id] = h;
@@ -970,7 +1053,17 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
             const i = rows.findIndex(([r]) => r === rid);
             rows[i] = [rid, { item: it.item, pos: have.pos, ...(it.name !== undefined ? { name: it.name } : {}) }];
             fixed = true;
-          } else bgAdded.delete(rid);
+          } else {
+            // The app edited its old copy of that item: merge field by field (objects), else the app's edit wins.
+            const m = it.prev ? merge3(it.base, it.item, have.item) : undefined;
+            if (m === undefined) bgAdded.delete(rid);
+            else {
+              const i = rows.findIndex(([r]) => r === rid);
+              rows[i] = [rid, { item: m, pos: have.pos, ...(have.name !== undefined ? { name: have.name } : {}) }];
+              bgAdded.set(rid, { ...it, item: m, prev: hashString(JSON.stringify(have.item)), base: have.item });
+              fixed = true;
+            }
+          }
         }
         for (const [rid, h] of bgDeleted) {
           if (!rid.startsWith(prefix)) continue;
@@ -1024,6 +1117,25 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
   };
   (backup.options as BackupOptions).dataOf = dataOf;
 
+  /** spec.migrate on a whole key's synced value (JSON parsed, or the raw string); null = skip. */
+  const migrateRaw = (spec: BackupKeySpec, raw: string): string | null => {
+    if (!spec.migrate) return raw;
+    let v: unknown = raw;
+    let json = true;
+    try { v = JSON.parse(raw); } catch { json = false; }
+    try {
+      const m = spec.migrate(v);
+      if (m === undefined) return null;
+      return json || typeof m !== 'string' ? JSON.stringify(m) : m;
+    } catch {
+      return null;
+    }
+  };
+  const migrateItem = (spec: BackupKeySpec, item: unknown): unknown => {
+    if (!spec.migrate) return item;
+    try { return spec.migrate(item); } catch { return undefined; }
+  };
+
   function applyRemote(records: SyncRecord[], why: ApplyReason) {
     const touched = new Set<string>();
     const byKey = new Map<string, SyncRecord[]>();
@@ -1033,14 +1145,15 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
       if (!isItems(spec)) {
         const d = r.data as KeyRec | null;
         const before = safeGet(spec.key);
+        const incoming = typeof d?.raw === 'string' ? migrateRaw(spec, d.raw) : null;
         if (r.deleted) safeRemove(spec.key);
-        else if (typeof d?.raw === 'string') safeSet(spec.key, d.raw);
+        else if (incoming !== null) safeSet(spec.key, incoming);
         else continue;
         const raw = safeGet(spec.key);
         seen[r.id] = raw == null ? '' : hashString(raw);
         lastRaw.set(spec.key, raw);
         touched.add(spec.key);
-        if (why === 'sync' && !spec.live && raw !== null && raw !== before) bgWhole.set(spec.key, { prev: before == null ? '' : hashString(before), raw });
+        if (why === 'sync' && !spec.live && raw !== null && raw !== before) bgWhole.set(spec.key, { prev: before == null ? '' : hashString(before), raw, base: before });
       } else {
         byKey.set(spec.key, [...(byKey.get(spec.key) ?? []), r]);
       }
@@ -1058,11 +1171,13 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
           bgAdded.delete(r.id);
           rows.delete(r.id);
         } else if (d && 'item' in d) {
-          const row = { item: d.item, pos: typeof d.pos === 'number' ? d.pos : 0, ...(d.name !== undefined ? { name: d.name } : {}) };
+          const item = migrateItem(spec, d.item);
+          if (item === undefined) continue;
+          const row = { item, pos: typeof d.pos === 'number' ? d.pos : 0, ...(d.name !== undefined ? { name: d.name } : {}) };
           const old = rows.get(r.id);
           rows.set(r.id, { ...row, at: r.updatedAt });
           const prev = old ? hashString(JSON.stringify(old.item)) : undefined;
-          if (bg && prev !== hashString(JSON.stringify(d.item))) bgAdded.set(r.id, { ...row, ...(prev ? { prev } : {}) });
+          if (bg && prev !== hashString(JSON.stringify(item))) bgAdded.set(r.id, { ...row, ...(prev ? { prev, base: old!.item } : {}) });
           bgDeleted.delete(r.id);
         }
       }

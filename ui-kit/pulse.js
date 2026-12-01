@@ -124,13 +124,17 @@
   addEventListener('pagehide', flush);
 
   var lastEvent = {};
-  window.mgPulse = function (event, fingerprint) {
+  // mgPulse('game', fingerprint) · mgPulse('use', feature): feature is an app-chosen name ('spin', 'daily'…).
+  window.mgPulse = function (event, extra) {
     if (event !== 'game' && event !== 'use') return;
+    var feature = event === 'use' && /^[a-z][a-z0-9-]{0,23}$/.test(extra || '') ? extra : '';
+    var key = event + ':' + feature;
     var now = Date.now();
-    if (now - (lastEvent[event] || 0) < 5000) return;
-    lastEvent[event] = now;
+    if (now - (lastEvent[key] || 0) < 5000) return;
+    lastEvent[key] = now;
     var b = { e: event };
-    if (event === 'game' && /^[a-f0-9]{16}$/.test(fingerprint || '')) b.g = fingerprint;
+    if (event === 'game' && /^[a-f0-9]{16}$/.test(extra || '')) b.g = extra;
+    if (feature) b.k = feature;
     send(b);
   };
 })();

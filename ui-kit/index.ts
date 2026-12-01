@@ -10,6 +10,8 @@ export { StatusChip, RoomChip, JoinNetworkHint } from './components/StatusChip';
 export type { StatusChipProps, RoomChipProps, ChipTone } from './components/StatusChip';
 export { PlayerSetupRow } from './components/PlayerSetupRow';
 export type { PlayerSetupRowProps } from './components/PlayerSetupRow';
+export { EditablePlayerName } from './components/EditablePlayerName';
+export type { EditablePlayerNameProps, PlayerColorOption } from './components/EditablePlayerName';
 export { GameHero } from './components/GameHero';
 export type { GameHeroProps } from './components/GameHero';
 export { InstallButton, installApp } from './components/InstallButton';
@@ -83,6 +85,15 @@ export * from './components/icons';
 // hooks
 export { useLocalStorage } from './hooks/useLocalStorage';
 export type { UseLocalStorageOptions } from './hooks/useLocalStorage';
+export { useBackedUpState } from './hooks/useBackedUpState';
+export { FirstUseTip } from './components/FirstUseTip';
+export type { FirstUseTipProps } from './components/FirstUseTip';
+export { NextDailyCountdown } from './components/NextDailyCountdown';
+export type { NextDailyCountdownProps } from './components/NextDailyCountdown';
+export { firstUseSeen, markFirstUseSeen, resetFirstUseTips } from './utils/firstUse';
+export { localDayKey, shiftDayKey, msUntilNextDay, formatUntil, recordDailyPlay, currentStreak, mergeStreaks, streakMilestone } from './utils/daily';
+export type { DailyStreak } from './utils/daily';
+export type { UseBackedUpStateOptions } from './hooks/useBackedUpState';
 export { useMediaQuery, useIsPhone } from './hooks/useMediaQuery';
 export { useReducedMotion, prefersReducedMotion } from './hooks/useReducedMotion';
 export { useOnline } from './hooks/useOnline';
@@ -122,7 +133,7 @@ export { createRoomSocket, type RoomSocket, type RoomSocketLike, type RoomSocket
 // Side effect: automated browsers tag their requests so AI routes answer with free fixtures.
 export { isAutomatedBrowser, AI_TEST_HEADER } from './utils/testMode';
 export type { LazySocketOptions } from './utils/lazySocket';
-export { safeGet, safeSet, safeRemove, readJson } from './utils/storage';
+export { safeGet, safeSet, safeRemove, readJson, onStoredKeyChange } from './utils/storage';
 export { isNativeApp, nativePlatform, goToHub, NATIVE_UA_TOKEN, isTvDevice, applyTvClass, installDpadNav } from './utils/native';
 export {
   nativeShell,
@@ -181,6 +192,8 @@ export {
   sparksUsedText,
   updateAppText,
   whenCreditsLoaded,
+  newRequestId,
+  REQUEST_ID_HEADER,
 } from './utils/credits';
 export { creditsPlatform, sheetParts, nativeSparksRuleItems, nativeSheetNote } from './utils/creditsSheetParts';
 export type { CreditsPlatform, SheetParts } from './utils/creditsSheetParts';

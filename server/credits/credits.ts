@@ -14,6 +14,9 @@ import {
   BALANCE_HEADER,
   CHARGED_HEADER,
   CREDIT_USD,
+  REQUEST_ID_HEADER,
+  REQUEST_ID_RE,
+  REQUEST_REPLAY_MS,
   HOLD_TTL_MS,
   NATIVE_UA_TOKEN,
   STARTER_BUDGET_SHARDS,
@@ -96,6 +99,8 @@ export interface Wallet {
   provider: PaymentProvider;
   /** Client address of the request (limits starter grants per address: IPv4, IPv6 /64). */
   address?: string;
+  /** X-MG-Request-Id: the client's id for this AI action, the same on its retries (run() charges it once). */
+  requestId?: string;
 }
 /** Older name for a wallet the current request pays from. */
 export type CreditContext = Wallet;
@@ -584,11 +589,16 @@ export function createCredits(options: CreditsOptions) {
       }
       const id = raw.toLowerCase();
       if (!APP_USER_RE.test(id)) throw new CreditsError(400, 'invalid_app_user');
-      return { kind: 'android', key: walletKey.android(pkg, id), id, app: pkg, provider: 'play', address: clientIp(req) };
+      return withRequestId({ kind: 'android', key: walletKey.android(pkg, id), id, app: pkg, provider: 'play', address: clientIp(req) }, req);
     }
     const webId = resolveWebWallet(req);
-    if (webId && WEB_WALLET_RE.test(webId)) return webWallet(webId, clientIp(req));
+    if (webId && WEB_WALLET_RE.test(webId)) return withRequestId(webWallet(webId, clientIp(req)), req);
     return null;
+  }
+  function withRequestId(w: Wallet, req: ReqLike): Wallet {
+    const rid = header(req, REQUEST_ID_HEADER).trim();
+    if (REQUEST_ID_RE.test(rid)) w.requestId = rid;
+    return w;
   }
 
   /**
@@ -621,12 +631,56 @@ export function createCredits(options: CreditsOptions) {
    * recorded on the meter. A failed fn (throws) or one that recorded no model call (cache hit, shared
    * in-flight result) costs nothing.
    */
+  /**
+   * Retries of one AI action (same X-MG-Request-Id): the client gave up waiting (timeout, dropped connection) and
+   * asked again while the server was still working, or just after. Without this both tries called Gemini and both
+   * were charged for one answer. A retry now waits for the first try and gets its answer, charged 0; a first try
+   * that failed lets the retry run as usual. Per instance (the usual case: a retry comes back within seconds).
+   * Keyed by wallet + action + request id + the run's number within its request (a handler may run twice).
+   */
+  const replays = new Map<string, { p: Promise<RunResult<unknown>>; until: number }>();
+  const runSeq = new WeakMap<Wallet, number>();
+  const REPLAY_MAX = 300;
+
   async function run<T>(wallet: Wallet | null, opts: RunOptions, fn: (meter: Meter) => Promise<T>): Promise<RunResult<T>> {
     const meter = newMeter();
     // Free AI test mode (server/ai-guard.ts: automated requests, or off Cloud Run): Gemini answers with fixtures,
     // so nothing is charged and an empty wallet is never refused.
     if (!wallet || aiFixturesNow()) return { value: await fn(meter), charged: 0, balance: null };
+    const rid = wallet.requestId;
+    const seq = (runSeq.get(wallet) ?? 0) + 1;
+    runSeq.set(wallet, seq);
     wallet = await currentWeb(wallet).catch(() => wallet!);
+    if (!rid) return runPaid(wallet, opts, fn, meter);
+    const replayKey = `${wallet.key}|${opts.action}|${seq}|${rid}`;
+    const t = Date.now();
+    const prev = replays.get(replayKey);
+    if (prev && prev.until > t) {
+      try {
+        const first = (await prev.p) as RunResult<T>;
+        return { value: first.value, charged: 0, balance: first.balance };
+      } catch {
+        // The first try failed (nothing was charged): this retry runs as a new action.
+      }
+    }
+    if (replays.size >= REPLAY_MAX) {
+      for (const [k, v] of replays) if (v.until <= t) replays.delete(k);
+      while (replays.size >= REPLAY_MAX) {
+        const oldest = replays.keys().next().value;
+        if (oldest === undefined) break;
+        replays.delete(oldest);
+      }
+    }
+    const p = runPaid(wallet, opts, fn, meter);
+    const entry = { p: p as Promise<RunResult<unknown>>, until: t + REQUEST_REPLAY_MS };
+    replays.set(replayKey, entry);
+    p.catch(() => {
+      if (replays.get(replayKey) === entry) replays.delete(replayKey);
+    });
+    return p;
+  }
+
+  async function runPaid<T>(wallet: Wallet, opts: RunOptions, fn: (meter: Meter) => Promise<T>, meter: Meter & { calls: CallUsage[] }): Promise<RunResult<T>> {
 
     const holdId = randomBytes(9).toString('hex');
     const estimate = Math.max(1, Math.ceil(Number.isFinite(opts.estimate) ? opts.estimate : 1));
@@ -776,7 +830,7 @@ export function createCredits(options: CreditsOptions) {
     const prior = await store.getPurchase(purchaseKey);
     if (prior) {
       if (prior.account !== wallet.key) return { status: 403, body: { error: 'account_mismatch' } };
-      if (!prior.finalized) await consume(pack.id, token, purchaseKey);
+      if (!prior.finalized) await consume(prior.productId || pack.id, token, purchaseKey); // the product it was bought as
       const s = await store.ensure(wallet.key, meta(wallet), 0, now());
       return { status: 200, body: { ok: true, credited: 0, alreadyProcessed: true, balance: s.balance } };
     }
@@ -1060,7 +1114,10 @@ export function createCredits(options: CreditsOptions) {
     if (attempt.wait) return { status: 429, body: { error: 'rate_limited', retryAfter: attempt.wait } };
     let wrong = false;
     try {
-      return await checkCode(wallet, code, () => (wrong = true));
+      // A browser whose wallet was linked into another one: the promo / owner flag goes where its Sparks are now
+      // (on the emptied wallet, promo Sparks would be stranded and owner mode would never apply).
+      const current = wallet.kind === 'web' ? await currentWeb(wallet) : wallet;
+      return await checkCode(current, code, () => (wrong = true));
     } finally {
       if (!wrong) attempt.release();
     }
@@ -1138,6 +1195,8 @@ export function createCredits(options: CreditsOptions) {
     }
     if (!targetKey || !targetKey.startsWith('web:')) return { status: 403, body: { error: 'wrong_link_code' } }; // counted
     attempt.release();
+    // The code's wallet may have joined another one since the code was made: join where its Sparks are now.
+    targetKey = await store.resolveAccount(targetKey);
     if (!wallet || wallet.kind !== 'web') {
       const fresh = randomBytes(24).toString('base64url');
       wallet = webWallet(fresh, ip);

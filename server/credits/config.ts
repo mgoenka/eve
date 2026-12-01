@@ -194,6 +194,14 @@ export const APP_USER_RE = /^[0-9a-f]{32}$/;
 /** Response headers the kit's credits client reads to update the balance chip. */
 export const BALANCE_HEADER = 'X-MG-Credits-Balance';
 export const CHARGED_HEADER = 'X-MG-Credits-Charged';
+/**
+ * One id per AI action, the same on every retry of it (the kit's aiFetchJson sends it). A retry that reaches the
+ * server while (or shortly after) the first try ran gets that try's answer, charged once.
+ */
+export const REQUEST_ID_HEADER = 'X-MG-Request-Id';
+export const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+/** How long a finished action's answer is kept for its retries (per instance). */
+export const REQUEST_REPLAY_MS = 3 * 60_000;
 
 /** Firestore collections (database "(default)" in public-mohit-260610). */
 export const COLLECTIONS = {

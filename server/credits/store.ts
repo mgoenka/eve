@@ -189,7 +189,10 @@ export interface PromoCode {
   /** Why a gift code was switched off ("refund" | "dispute"). */
   voidReason?: string;
   credits: number;
-  /** null (or missing) = no limit: then the redemptions counter is not kept (no hot doc for big public codes). */
+  /**
+   * Redemption limit. null (or missing) is refused since 2026-12-01 (Mohit: every code has a limit; a public code
+   * without one could be claimed again and again with a fresh cookie). credits-admin.mjs requires --uses.
+   */
   maxRedemptions: number | null;
   redemptions: number;
   /** ISO time; null = no expiry. */
@@ -251,7 +254,9 @@ export function promoProblem(p: PromoCode | null, alreadyRedeemed: boolean, now:
   if (!p.active) return 'promo_inactive';
   if (p.expiresAt && Date.parse(p.expiresAt) <= now.getTime()) return 'promo_expired';
   if (alreadyRedeemed) return 'promo_already_redeemed';
-  if (hasPromoLimit(p) && (p.redemptions ?? 0) >= p.maxRedemptions) return 'promo_used_up';
+  // No limit: refused (every code must have one).
+  if (!hasPromoLimit(p)) return 'promo_inactive';
+  if ((p.redemptions ?? 0) >= p.maxRedemptions) return 'promo_used_up';
   return null;
 }
 
@@ -691,9 +696,18 @@ export class MemoryCreditStore implements CreditStore {
     return c.account;
   }
 
-  async mergeAccounts(fromKey: string, toKey: string, reason: string, now: Date): Promise<MergeResult> {
-    const to = this.accounts.get(toKey);
+  async mergeAccounts(fromKey: string, toKeyRaw: string, reason: string, now: Date): Promise<MergeResult> {
+    let to = this.accounts.get(toKeyRaw);
     if (!to) throw new Error('merge into a missing wallet');
+    // The target joined another wallet since its code was made: merge into the wallet it joined (never into an
+    // emptied one, whose Sparks nobody would see), and never into the joining wallet itself (a cycle).
+    let toKey = toKeyRaw;
+    for (let i = 0; i < 5 && to.mergedInto; i++) {
+      const next = this.accounts.get(to.mergedInto);
+      if (!next) break;
+      toKey = to.mergedInto;
+      to = next;
+    }
     const from = this.accounts.get(fromKey);
     if (!from || fromKey === toKey || from.mergedInto) return { balance: to.balance, moved: 0, owner: to.owner === true };
     const moved = from.balance;

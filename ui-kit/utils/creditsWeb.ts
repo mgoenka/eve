@@ -139,6 +139,15 @@ export const webCreditsProvider: CreditsProvider = {
 
   start(e) {
     events = e;
+    try {
+      // Back from Stripe with the browser's Back button: the page comes from the back/forward cache with the
+      // purchase still marked as in progress (spinner, other packs disabled). Nothing was bought on this page.
+      window.addEventListener('pageshow', (ev) => {
+        if ((ev as PageTransitionEvent).persisted && getCreditsState().buying !== null) events?.done();
+      });
+    } catch {
+      /* no window events */
+    }
     let params: URLSearchParams;
     try {
       params = new URLSearchParams(window.location.search);

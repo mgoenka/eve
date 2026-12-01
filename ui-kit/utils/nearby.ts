@@ -15,12 +15,23 @@ export interface NearbyRoomOffer {
   stop(): void;
 }
 
+export interface NearbyOfferOptions {
+  /**
+   * The room's earlier names (lowercase, newest first, at most 2): a phone that missed a rename still finds the room
+   * by its old name (the room code then redirects the old name to the new one). Ignored by Android apps from before
+   * release 3.18.
+   */
+  aliases?: string[];
+}
+
 export interface NearbyTransport {
   readonly kind: 'native' | 'dev';
   /** Ask for what nearby play needs (the Nearby devices permission, Bluetooth on). False if the player said no. */
   prepare(): Promise<boolean>;
+  /** What nearby play has right now, without asking for anything (native only). */
+  status?(): Promise<{ available: boolean; permission: 'granted' | 'denied' | 'prompt'; radios: boolean }>;
   /** Offer `room` (lowercase room code) to nearby phones; each phone that connects arrives as a Link. */
-  offer(room: string, onPeer: (link: Link) => void): Promise<NearbyRoomOffer>;
+  offer(room: string, onPeer: (link: Link) => void, opts?: NearbyOfferOptions): Promise<NearbyRoomOffer>;
   /** Find `room` nearby and connect to it: a Link, or null when it wasn't found within `timeoutMs`. */
   find(room: string, timeoutMs: number): Promise<Link | null>;
 }
@@ -59,14 +70,16 @@ export function devNearbyTransport(scope: string): NearbyTransport | null {
   return {
     kind: 'dev',
     async prepare() { return true; },
-    async offer(room, onPeer) {
+    async offer(room, onPeer, opts) {
       const ch = new BroadcastChannel(name);
       const me = randomId();
       const peers = new Map<string, ReturnType<typeof makeLink>>();
+      const names = new Set([room, ...cleanAliases(room, opts?.aliases)]);
       ch.onmessage = (e: MessageEvent<DevMsg>) => {
         const m = e.data;
-        if (m.k === 'find' && m.room === room) ch.postMessage({ k: 'offer', room, host: me, to: m.from } satisfies DevMsg);
-        else if (m.k === 'open' && m.to === me && m.room === room && !peers.has(m.from)) {
+        // A phone looking for an old name gets an offer under that name (it connects to it as asked).
+        if (m.k === 'find' && names.has(m.room)) ch.postMessage({ k: 'offer', room: m.room, host: me, to: m.from } satisfies DevMsg);
+        else if (m.k === 'open' && m.to === me && names.has(m.room) && !peers.has(m.from)) {
           const peer = m.from;
           const link = makeLink((d) => ch.postMessage({ k: 'msg', to: peer, from: me, d } satisfies DevMsg), () => { peers.delete(peer); ch.postMessage({ k: 'close', to: peer, from: me } satisfies DevMsg); });
           peers.set(peer, link);
@@ -106,7 +119,7 @@ export function devNearbyTransport(scope: string): NearbyTransport | null {
 interface NativeNearby {
   status(): Promise<{ available: boolean; permission: 'granted' | 'denied' | 'prompt'; radios: boolean }>;
   request(): Promise<{ granted: boolean; radios: boolean }>;
-  host(opts: { room: string }): Promise<void>;
+  host(opts: { room: string; aliases?: string[] }): Promise<void>;
   discover(opts: { room: string }): Promise<void>;
   join(opts: { endpointId: string; room: string }): Promise<void>;
   send(endpointId: string, data: string): Promise<void>;
@@ -132,6 +145,8 @@ function onNearby(fn: (e: NearbyEvent) => void): () => void {
 export function nativeNearbyTransport(): NearbyTransport | null {
   const n = nativeBridge();
   if (!n) return null;
+  /** The shell holds one room at a time: only the newest offer may stop it (an overtaken one just lets go). */
+  let latestOffer = 0;
   return {
     kind: 'native',
     async prepare() {
@@ -145,7 +160,11 @@ export function nativeNearbyTransport(): NearbyTransport | null {
         return false;
       }
     },
-    async offer(room, onPeer) {
+    status() {
+      return n.status().catch(() => ({ available: false, permission: 'denied' as const, radios: false }));
+    },
+    async offer(room, onPeer, opts) {
+      const mine = ++latestOffer;
       const peers = new Map<string, ReturnType<typeof makeLink>>();
       const off = onNearby((e) => {
         if (!e.endpointId) return;
@@ -157,31 +176,52 @@ export function nativeNearbyTransport(): NearbyTransport | null {
         } else if (e.type === 'message' && typeof e.data === 'string') peers.get(e.endpointId)?.deliver(e.data);
         else if (e.type === 'disconnected') { peers.get(e.endpointId)?.closed(); peers.delete(e.endpointId); }
       });
-      await n.host({ room });
-      return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); void n.stop(); } };
+      await n.host({ room, aliases: cleanAliases(room, opts?.aliases) });
+      return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); if (latestOffer === mine) void n.stop(); } };
     },
     find(room, timeoutMs) {
       return new Promise((resolve) => {
         let link: ReturnType<typeof makeLink> | null = null;
         let target = '';
         let settled = false;
-        const finish = (v: Link | null) => { if (settled) return; settled = true; clearTimeout(timer); if (!v) { off(); void n.stop(); } resolve(v); };
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        const finish = (v: Link | null) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(retry); if (!v) { off(); void n.stop(); } resolve(v); };
         const timer = setTimeout(() => finish(null), timeoutMs);
+        // A connect request stops discovery; when it fails or is refused, look again. Shells from 3.19 restart
+        // discovery themselves after ~1 s (a 'found' then arrives first); older ones never do, so without this the
+        // phone waited out the whole timeout. Not sooner: discover() drops a connection the shell is making.
+        const lookAgain = () => {
+          target = '';
+          clearTimeout(retry);
+          retry = setTimeout(() => { if (!settled && !target) void n.discover({ room }).catch(() => finish(null)); }, 4000);
+        };
         const off = onNearby((e) => {
           if (e.type === 'found' && !target && e.room === room && e.endpointId) {
             target = e.endpointId;
-            void n.join({ endpointId: target, room }).catch(() => { target = ''; });
+            void n.join({ endpointId: target, room }).catch(lookAgain);
           } else if (e.type === 'connected' && e.endpointId === target && !link) {
             const id = target;
             link = makeLink((d) => { void n.send(id, d); }, () => { off(); void n.drop(id); void n.stop(); });
             finish(link);
           } else if (e.type === 'message' && e.endpointId === target && typeof e.data === 'string') link?.deliver(e.data);
-          else if (e.type === 'disconnected' && e.endpointId === target) { if (link) { off(); link.closed(); } else target = ''; }
+          else if (e.type === 'disconnected' && e.endpointId === target) { if (link) { off(); link.closed(); } else lookAgain(); }
+          // Discovery couldn't start (radios off, permission gone): no point waiting out the timeout.
+          else if (e.type === 'error' && e.message === 'discover_failed' && !link) finish(null);
         });
         void n.discover({ room }).catch(() => finish(null));
       });
     },
   };
+}
+
+/** Valid earlier names for an offer: lowercase room codes, not the room itself, no separators, at most 2. */
+function cleanAliases(room: string, aliases: string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const a of aliases ?? []) {
+    const k = String(a).trim().toLowerCase();
+    if (k && k !== room && k.length <= 40 && !/[|,]/.test(k) && !out.includes(k)) out.push(k);
+  }
+  return out.slice(0, 2);
 }
 
 /** The nearby transport this device has: the Android app's, the dev one with ?nearbyDev=1, else null. */

@@ -565,12 +565,15 @@ export class FirestoreCreditStore implements CreditStore {
   async mergeAccounts(fromKey: string, toKey: string, reason: string, now: Date): Promise<MergeResult> {
     const db = await this.db();
     const fromRef = db.collection(COLLECTIONS.accounts).doc(fromKey);
-    const toRef = db.collection(COLLECTIONS.accounts).doc(toKey);
     return db.runTransaction(async (tx) => {
-      const toSnap = await tx.get(toRef);
-      if (!toSnap.exists) throw new Error('merge into a missing wallet');
-      const to = toSnap.data() as AccountDoc;
-      const fromSnap = fromKey === toKey ? null : await tx.get(fromRef);
+      // The target joined another wallet since its code was made: merge into the wallet it joined (never into an
+      // emptied one, whose Sparks nobody would see), and never into the joining wallet itself (a cycle).
+      const found = await FirestoreCreditStore.followMerges(tx, db, toKey);
+      if (!found) throw new Error('merge into a missing wallet');
+      const toRef = found.ref;
+      const to = found.doc;
+      const intoKey = toRef.id;
+      const fromSnap = fromKey === intoKey ? null : await tx.get(fromRef);
       const from = fromSnap?.exists ? (fromSnap.data() as AccountDoc) : null;
       if (!from || from.mergedInto) return { balance: to.balance, moved: 0, owner: to.owner === true };
       const moved = from.balance;
@@ -578,9 +581,9 @@ export class FirestoreCreditStore implements CreditStore {
       const owner = to.owner === true || from.owner === true;
       const at = now.toISOString();
       tx.update(toRef, { balance, owner, 'totals.merged': ((to.totals as { merged?: number } | undefined)?.merged ?? 0) + moved, updatedAt: at });
-      tx.update(fromRef, { balance: 0, holds: {}, mergedInto: toKey, updatedAt: at });
+      tx.update(fromRef, { balance: 0, holds: {}, mergedInto: intoKey, updatedAt: at });
       const inTo: LedgerEntry = { type: 'merge', credits: moved, balanceAfter: balance, at, reason: `linked ${reason}: from ${fromKey}` };
-      const outFrom: LedgerEntry = { type: 'merge', credits: -moved, balanceAfter: 0, at, reason: `linked ${reason}: into ${toKey}` };
+      const outFrom: LedgerEntry = { type: 'merge', credits: -moved, balanceAfter: 0, at, reason: `linked ${reason}: into ${intoKey}` };
       tx.create(toRef.collection('ledger').doc(), inTo);
       tx.create(fromRef.collection('ledger').doc(), outFrom);
       return { balance, moved, owner };
