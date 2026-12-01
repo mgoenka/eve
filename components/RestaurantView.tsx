@@ -139,7 +139,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/restaurant/brand/${encodeURIComponent(brandId)}`);
+        const res = await fetch(`/api/restaurant/brand/${encodeURIComponent(brandId)}`, { signal: AbortSignal.timeout(15_000) });
         const data = (await res.json()) as { brand?: any; instagramAvailable?: boolean };
         if (cancelled) return;
         setIgAvailable(!!data.instagramAvailable && !isNativeApp());
@@ -273,7 +273,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         fresh: regenerating,
       }, { signal: ctrl.signal });
       setPack(result);
-      trackPulse('use'); // a restaurant content pack made (usage counts, nothing personal)
+      trackPulse('use', 'content-pack'); // a restaurant content pack made (usage counts, nothing personal)
 
       if (result.reel.fullVoiceoverScript) {
         synthesize(result.reel.fullVoiceoverScript, 'reel')
@@ -334,6 +334,8 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brandId, imageUrl, caption }),
+        // The server's two Meta calls end within 45 s each; past that, fall back to sharing.
+        signal: AbortSignal.timeout(100_000),
       });
       const data = (await res.json()) as { ok?: boolean; mediaId?: string; error?: string };
       if (!res.ok || !data.ok) throw new Error(data.error || `Publish failed (${res.status})`);

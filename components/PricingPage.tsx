@@ -54,6 +54,7 @@ export function PricingPage({ onBack }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tier, returnPath: window.location.pathname }),
+        signal: AbortSignal.timeout(20_000),
       });
       const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !data.url) {
@@ -61,7 +62,7 @@ export function PricingPage({ onBack }: Props) {
       }
       window.location.href = data.url;
     } catch (e: any) {
-      setError(e?.message || 'Checkout unavailable. Please try again.');
+      setError(e?.name === 'TimeoutError' ? 'Checkout is taking too long. Please try again.' : e?.message || 'Checkout unavailable. Please try again.');
       setLoadingTier(null);
     }
   };

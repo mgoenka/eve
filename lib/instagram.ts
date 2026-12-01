@@ -57,6 +57,10 @@ interface ShortLivedTokenResponse {
   expires_in: number;
 }
 
+// Every Meta call ends: a stuck connection would otherwise hold the request (and the user) for minutes.
+const META_TIMEOUT_MS = 15_000;
+const META_PUBLISH_TIMEOUT_MS = 45_000;
+
 export async function exchangeCodeForToken(code: string): Promise<string> {
   const params = new URLSearchParams({
     client_id: META_APP_ID,
@@ -64,7 +68,7 @@ export async function exchangeCodeForToken(code: string): Promise<string> {
     redirect_uri: META_REDIRECT_URI,
     code,
   });
-  const res = await fetch(`https://graph.facebook.com/v19.0/oauth/access_token?${params.toString()}`);
+  const res = await fetch(`https://graph.facebook.com/v19.0/oauth/access_token?${params.toString()}`, { signal: AbortSignal.timeout(META_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Meta token exchange failed: ${res.status}`);
   const data = (await res.json()) as ShortLivedTokenResponse;
   return data.access_token;
@@ -77,7 +81,7 @@ export async function exchangeForLongLivedToken(shortLived: string): Promise<{ t
     client_secret: META_APP_SECRET,
     fb_exchange_token: shortLived,
   });
-  const res = await fetch(`https://graph.facebook.com/v19.0/oauth/access_token?${params.toString()}`);
+  const res = await fetch(`https://graph.facebook.com/v19.0/oauth/access_token?${params.toString()}`, { signal: AbortSignal.timeout(META_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Long-lived exchange failed: ${res.status}`);
   const data = (await res.json()) as ShortLivedTokenResponse;
   return { token: data.access_token, expiresIn: data.expires_in };
@@ -94,7 +98,7 @@ export async function findInstagramBusinessAccount(
   userAccessToken: string
 ): Promise<{ pageId: string; pageAccessToken: string; igBusinessAccountId: string; pageName: string } | null> {
   const url = `https://graph.facebook.com/v19.0/me/accounts?fields=id,name,access_token,instagram_business_account&access_token=${encodeURIComponent(userAccessToken)}`;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(META_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Page list failed: ${res.status}`);
   const data = (await res.json()) as { data: PageInfo[] };
   for (const p of data.data || []) {
@@ -128,6 +132,8 @@ export async function publishImageToInstagram(opts: {
         caption: opts.caption,
         access_token: opts.pageAccessToken,
       }),
+      // Meta downloads the image while it answers.
+      signal: AbortSignal.timeout(META_PUBLISH_TIMEOUT_MS),
     }
   );
   if (!containerRes.ok) {
@@ -146,6 +152,7 @@ export async function publishImageToInstagram(opts: {
         creation_id: container.id,
         access_token: opts.pageAccessToken,
       }),
+      signal: AbortSignal.timeout(META_PUBLISH_TIMEOUT_MS),
     }
   );
   if (!publishRes.ok) {
