@@ -325,6 +325,8 @@ export async function eveRefine(input: {
   budgetUSD: number;
   /** A tweak chip: keep the evening's stops, order, area and vibe; swap or adjust only what the change needs. */
   adjust?: boolean;
+  /** A timing tweak (Earlier): Stop 1's new arrival ("HH:MM"); other tweaks keep the previous Stop 1 time. */
+  startTime?: string;
 }): Promise<EveRefineResponse> {
   return call('/api/eve-refine', input, { timeoutMs: 75_000, retries: 0, ai: true });
 }

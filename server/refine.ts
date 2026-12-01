@@ -73,3 +73,13 @@ export function keepPlanShape<T extends { kind: string }>(out: T[], previous: (P
   if (!previous.length) return out;
   return previous.map((prev, n) => (out[n] ? { ...out[n], kind: prev.kind } : fill(prev)));
 }
+
+/**
+ * Where a refined plan's Stop 1 arrives. A tweak chip keeps the evening's start (the previous Stop 1), or moves it
+ * to `startTime` when the chip is about timing (Earlier); the model's own clock drifts, so it is never trusted for a
+ * tweak. A free-form message may ask for a new time, so it keeps the model's Stop 1 (undefined).
+ */
+export function refineAnchor(adjust: boolean, previousStops: { approxArrival?: string }[], startTime?: string): string | undefined {
+  if (!adjust) return undefined;
+  return (startTime || '').trim() || (previousStops[0]?.approxArrival || '').trim() || undefined;
+}

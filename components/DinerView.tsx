@@ -1746,7 +1746,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   // A chip (adjust) keeps the stops' number, order, kinds, area and vibe and only swaps or adjusts stops.
   const refineEvening = useCallback(async (
     msg: string,
-    opts: { adjust?: boolean; budgetPerPerson?: number; dietary?: DietaryPreference[]; shown?: string; voice?: boolean } = {}
+    opts: { adjust?: boolean; budgetPerPerson?: number; dietary?: DietaryPreference[]; shown?: string; voice?: boolean; startTime?: string } = {}
   ) => {
     if (!msg || refining) return;
     // A change while Eve walks through the evening: stop the walk, so her reply isn't cut off by the next beat.
@@ -1771,6 +1771,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         party,
         budgetUSD: perPerson * party,
         adjust: !!opts.adjust,
+        ...(opts.startTime ? { startTime: opts.startTime } : {}),
       });
       if (cancelRef.current) return;
 
@@ -2976,7 +2977,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     setStartTime(next);
                     void refineEvening(
                       `Move the whole evening earlier: Stop 1 at ${clockLabel(next)}, and every later stop earlier by the same amount. Keep every venue.`,
-                      { adjust: true, shown: chip.label },
+                      { adjust: true, shown: chip.label, startTime: next },
                     );
                     return;
                   }

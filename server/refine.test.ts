@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keepPlanShape, refinePrompt } from './refine.ts';
+import { keepPlanShape, refineAnchor, refinePrompt } from './refine.ts';
+import { normalizeArrivals } from './planTimes.ts';
 
 const prev = [
   { kind: 'drinks', name: 'Bar One', oneLineVibe: 'Low lights', approxArrival: '7:00 PM', signatureItem: 'Negroni' },
@@ -38,4 +39,15 @@ test('keepPlanShape: same count and kinds, dropped slots keep the old stop', () 
   assert.deepEqual(shaped.map((s) => s.name), ['Cheap Bar', 'Taco Truck', 'Gelato Three', 'Jazz Four']);
   const longer = keepPlanShape([...out, ...out, ...out], prev, (p) => ({ kind: p.kind, name: p.name as string }));
   assert.equal(longer.length, 4);
+});
+
+test('a tweak keeps the evening start; Earlier moves it; a free-form message keeps the model time', () => {
+  const prev = [{ approxArrival: '7:30 PM' }, { approxArrival: '8:40 PM' }];
+  assert.equal(refineAnchor(true, prev), '7:30 PM');
+  assert.equal(refineAnchor(true, prev, '18:30'), '18:30');
+  assert.equal(refineAnchor(false, prev, '18:30'), undefined);
+  assert.equal(refineAnchor(true, []), undefined);
+  // The model drifting Stop 1 to 7:00 PM on a "Cheaper" tweak is pulled back to the evening's start.
+  const drifted = [{ approxArrival: '7:00 PM', durationMinutes: 60, walkMinutesFromPrev: 0 }, { approxArrival: '8:10 PM', durationMinutes: 60, walkMinutesFromPrev: 10 }];
+  assert.deepEqual(normalizeArrivals(drifted, refineAnchor(true, prev)).map((s) => s.approxArrival), ['7:30 PM', '8:40 PM']);
 });

@@ -38,7 +38,7 @@ import { guardedCall, isAiBusy, sendAiBusy } from './server/ai-guard.ts';
 import { aiFixturesActive, aiTestModeMiddleware } from './server/ai-guard.ts';
 import { normalizeArrivals } from './server/planTimes.ts';
 import { ttsFixture } from './server/ai-fixtures.ts';
-import { keepPlanShape, refinePrompt } from './server/refine.ts';
+import { keepPlanShape, refineAnchor, refinePrompt } from './server/refine.ts';
 import fs from 'fs';
 import { withPreview, isAssetMiss, queryString, escapeHtml, assetLinks } from './server/seo/index.ts';
 import { CITIES, findCity } from './data/cities';
@@ -960,6 +960,7 @@ app.post('/api/eve-refine', metered('refine', estRefine, async (req, res) => {
         adjust
           ? keepPlanShape(planStopsOut((parsed as any).stops), previousPlan.stops, (prev) => planStopsOut([prev])[0])
           : planStopsOut((parsed as any).stops),
+        refineAnchor(adjust, previousPlan.stops, str(req.body?.startTime, 8)),
       ),
     });
   } catch (err: any) {
@@ -1642,7 +1643,7 @@ CRITICAL composition rules:
   }
 
   const sceneImages: { imageData?: string; imageMime?: string }[] = await Promise.all(
-    (reelData.scenes || []).slice(0, 3).map(async (scene: any) => {
+    (Array.isArray(reelData.scenes) ? reelData.scenes : []).slice(0, 3).map(async (scene: any) => {
       try {
         const img = await generateImage(
           `${sharedContext}\n\nScene from a 15-second Reel: ${scene.description}.\nEditorial food/restaurant photography style. Warm dusk light.\n\nCRITICAL: Image MUST be full-bleed with NO white background, NO cream background, NO pale studio backdrop, NO white border. Fill all four edges with the scene — deep shadow, dim ambient warmth, or out-of-focus interior. NO text, NO logos. Square aspect ratio.`
@@ -1655,7 +1656,8 @@ CRITICAL composition rules:
     })
   );
 
-  const enrichedScenes = (reelData.scenes || []).map((s: any, i: number) => ({
+  // A 15-second Reel: a handful of scenes at most, whatever the model (or the device) wrote.
+  const enrichedScenes = (Array.isArray(reelData.scenes) ? reelData.scenes : []).slice(0, 6).map((s: any, i: number) => ({
     description: s.description,
     voiceover: s.voiceover,
     imageData: sceneImages[i]?.imageData,
@@ -1669,7 +1671,7 @@ CRITICAL composition rules:
     dishName,
     instagramPost: {
       caption: copyData?.instagram?.caption || '',
-      hashtags: copyData?.instagram?.hashtags || [],
+      hashtags: (Array.isArray(copyData?.instagram?.hashtags) ? copyData.instagram.hashtags : []).slice(0, 30),
       imageData: heroImageData,
       imageMime: heroImageMime,
     },
@@ -1681,7 +1683,7 @@ CRITICAL composition rules:
       name: copyData?.menuCard?.name || dishName,
       description: copyData?.menuCard?.description || '',
       suggestedPrice: copyData?.menuCard?.suggestedPrice || '',
-      allergenTags: copyData?.menuCard?.allergenTags || [],
+      allergenTags: (Array.isArray(copyData?.menuCard?.allergenTags) ? copyData.menuCard.allergenTags : []).slice(0, 14),
       imageData: heroImageData,
       imageMime: heroImageMime,
     },
@@ -2395,7 +2397,7 @@ app.post('/api/tts', metered('tts', estTts, async (req, res) => {
     );
     if (!ttsRes.ok) {
       const errText = await ttsRes.text();
-      console.error('TTS upstream error:', ttsRes.status, errText);
+      console.error('TTS upstream error:', ttsRes.status, errText.slice(0, 300));
       const fallbackBody = {
         ...ttsBody,
         voice: { languageCode: 'en-US', name: 'en-US-Standard-C' },
@@ -2410,8 +2412,9 @@ app.post('/api/tts', metered('tts', estTts, async (req, res) => {
         }
       );
       if (!fallbackRes.ok) {
-        const fallbackErr = await fallbackRes.text();
-        return jsonError(res, 502, `TTS failed: ${fallbackErr.slice(0, 200)}`);
+        // Upstream detail stays in the log; the visitor gets a plain message.
+        console.error('TTS fallback error:', fallbackRes.status, (await fallbackRes.text()).slice(0, 300));
+        return jsonError(res, 502, 'TTS failed');
       }
       recordCloudTts(fallbackBody.voice.name, ttsChars);
       const fallbackJson = (await fallbackRes.json()) as { audioContent?: string };
