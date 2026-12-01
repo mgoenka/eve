@@ -16,7 +16,7 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <ErrorBoundary appName="Eve" resetKeys={['eve.*']}>
+    <ErrorBoundary appName="Eve" resetKeys={['eve.*', 'eve:*']}>
       <ToastProvider>
         <App />
         {/* Android app only (renders nothing on the website): AI credits balance + "Get AI credits" sheet. */}
