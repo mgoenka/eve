@@ -391,8 +391,13 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
     }, 800);
   };
 
+  // One publish at a time: a second tap while the first is on its way would post the special twice.
+  const publishingRef = useRef(false);
+  const [publishing, setPublishing] = useState(false);
   const publishToEve = async () => {
-    if (!pack) return;
+    if (!pack || posted || publishingRef.current) return;
+    publishingRef.current = true;
+    setPublishing(true);
     try {
       const result = await postSpecial({
         restaurantName: name.trim(),
@@ -408,6 +413,9 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
       if (!result?.testMode) void loadPulse(name.trim(), city.trim());
     } catch (err: any) {
       setError(err?.message || 'Publish failed');
+    } finally {
+      publishingRef.current = false;
+      setPublishing(false);
     }
   };
 
@@ -676,7 +684,8 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               {pack && (
                 <button
                   onClick={publishToEve}
-                  disabled={posted}
+                  disabled={posted || publishing}
+                  aria-busy={publishing || undefined}
                   className={`inline-flex items-center gap-2 px-5 py-3 rounded-full font-semibold text-sm border transition-all ${
                     posted
                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
