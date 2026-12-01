@@ -6,6 +6,7 @@
  */
 import { encode } from '../vendor/uqr.js';
 import { nativePlatform } from './native';
+import { placeMark, placesOf } from './places';
 
 export interface ScoreCardPlayer {
   name: string;
@@ -58,7 +59,7 @@ export interface ScoreCardData {
   playStore?: boolean;
   /** Footer call to action before the host. Default "Play free at" (apps: "Free at", "Cook free at"…). */
   cta?: string;
-  /** Row markers: 'rank' (crown for the winner, then 2, 3…) or 'none'. Default 'rank'. */
+  /** Row markers: 'rank' (🥇 🥈 🥉, then #4…; ties share a place) or 'none'. Default 'rank'. */
   marker?: 'rank' | 'none';
 }
 
@@ -275,6 +276,8 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
   const rows = allRows.slice(0, rowsN);
   const ranks = data.marker !== 'none';
   const anyWinner = rows.some((p) => p.winner);
+  // Places in the Buzzer medal style: 🥇 🥈 🥉, then #4 (winners and equal scores share a place).
+  const places = placesOf(rows);
   rows.forEach((p, i) => {
     const start = 0.7 + i * 0.28;
     const a = t === Infinity ? 1 : easeOut((t - start) / 0.45);
@@ -298,9 +301,10 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
     const mid = ry + rowH / 2;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.fillStyle = isWin ? accent : '#83838c';
-    ctx.font = `bold ${Math.round(rowH * 0.36)}px ${SANS}`;
-    if (ranks) ctx.fillText(isWin ? '\u{1F451}' : String(i + 1), rx + 78, mid + 2);
+    const place = places[i]!;
+    ctx.fillStyle = place <= 3 ? '#fafaf9' : '#83838c';
+    ctx.font = `bold ${Math.round(rowH * (place <= 3 ? 0.42 : 0.32))}px ${SANS}`;
+    if (ranks) ctx.fillText(placeMark(place), rx + 78, mid + 2);
     // score
     ctx.textAlign = 'right';
     ctx.fillStyle = isWin ? accent : '#fafaf9';

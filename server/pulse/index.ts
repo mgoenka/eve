@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION b421b7e 2026-12-01T21:59:03Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 0146cdf 2026-12-01T23:17:54Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *

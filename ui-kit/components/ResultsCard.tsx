@@ -5,6 +5,7 @@ import { SCORE_CARD_SIZES, drawScoreCard, scoreCardAccent, scoreVideoDuration } 
 import { cx } from '../utils/cx';
 import { reportToScorer } from '../utils/scorerFeed';
 import { trackGamePulse } from '../utils/pulse';
+import { placesOf, placeText } from '../utils/places';
 
 export interface ResultsCardProps {
   /** The same data the share sheet uses: the final screen is the share card itself. */
@@ -70,10 +71,11 @@ export function ResultsCard({ data, format = 'post', animate = true, report = tr
   }, [shown, format, animate]);
 
   const accent = scoreCardAccent(data);
+  const places = placesOf(data.players || []);
   const summary = [
     data.headline,
     data.subline,
-    ...(data.players || []).map((p, i) => `${i + 1}. ${p.name}${p.ai ? ' (AI)' : ''}: ${typeof p.score === 'number' ? p.score.toLocaleString() + (data.scoreSuffix ? ' ' + data.scoreSuffix : '') : p.score}${p.note ? ', ' + p.note : ''}`),
+    ...(data.players || []).map((p, i) => `${data.marker === 'none' ? '' : placeText(places[i]!) + ' '}${p.name}${p.ai ? ' (AI)' : ''}: ${typeof p.score === 'number' ? p.score.toLocaleString() + (data.scoreSuffix ? ' ' + data.scoreSuffix : '') : p.score}${p.note ? ', ' + p.note : ''}`),
     ...(data.stats || []).map((s) => `${s.label}: ${s.value}${s.who ? ' (' + s.who + ')' : ''}`),
   ].filter(Boolean).join('. ');
 

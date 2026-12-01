@@ -12,6 +12,8 @@ export { PlayerSetupRow } from './components/PlayerSetupRow';
 export type { PlayerSetupRowProps } from './components/PlayerSetupRow';
 export { EditablePlayerName } from './components/EditablePlayerName';
 // The number in a − n + stepper: tap to type a value.
+export { RankBadge } from './components/RankBadge';
+export { MEDALS, placeMark, placesOf, placeText } from './utils/places';
 export { EditableNumber } from './components/EditableNumber';
 export type { EditablePlayerNameProps, PlayerColorOption } from './components/EditablePlayerName';
 export { GameHero } from './components/GameHero';
