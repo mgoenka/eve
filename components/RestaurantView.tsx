@@ -5,6 +5,7 @@ import type { Cuisine, ContentPack, RestaurantBrand } from '../types';
 import { generateContentPack, postSpecial, restaurantMetrics, synthesize, suggestSpecial } from '../services/eveService';
 import type { SuggestSpecialResponse } from '../services/eveService';
 import { EveLogo } from './EveLogo';
+import { BRAND_KEY, loadBrand, saveBrand, shouldSaveBrand } from '../lib/brandStore';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, CreditsChip, IconButton, ReportContentButton, isNativeApp, speculativeAiAllowed, useCredits } from '../ui-kit';
 
@@ -12,7 +13,6 @@ interface Props {
   onSwitchToDiner: () => void;
 }
 
-const STORAGE_KEY = 'eve.restaurantBrand';
 
 // lucide-react 1.x dropped brand marks, so the Instagram glyph lives here.
 function InstagramGlyph({ size = 16 }: { size?: number }) {
@@ -23,22 +23,6 @@ function InstagramGlyph({ size = 16 }: { size?: number }) {
       <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
     </svg>
   );
-}
-
-function loadBrand(): RestaurantBrand | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as RestaurantBrand) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveBrand(b: RestaurantBrand) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(b));
-  } catch {}
 }
 
 // AI output is untrusted: the email body arrives as HTML, so it is parsed in
@@ -104,7 +88,7 @@ function ghostClass(value: string, ghost: string): string {
 export function RestaurantView({ onSwitchToDiner }: Props) {
   const openRules = useOpenRules();
   const openSettings = useOpenSettings();
-  const stored = loadBrand();
+  const [stored] = useState(loadBrand);
   const seed = DEMO_RESTAURANTS[0];
 
   const [name, setName] = useState(stored?.name || seed.name);
@@ -192,10 +176,29 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
   // Making the kit can take a minute or two (images): the user can cancel it.
   const generateAbortRef = useRef<AbortController | null>(null);
 
-  // Brand auto-save on edit (so localStorage is always in sync)
+  // Brand auto-save on edit (so localStorage is always in sync). Opening the page writes nothing: the demo brand
+  // it starts with on a new device, or a profile a sync just filled in, is never written (see shouldSaveBrand).
   useEffect(() => {
-    saveBrand({ name, city, cuisine, voice, signatureDishes: signature });
-  }, [name, city, cuisine, voice, signature]);
+    const next = { name, city, cuisine, voice, signatureDishes: signature };
+    if (shouldSaveBrand(next, loadBrand(), seed)) saveBrand(next);
+  }, [name, city, cuisine, voice, signature]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The profile changed in another tab or came in from another device (the kit's backup sync fires 'storage'):
+  // show it, so the next edit builds on it instead of writing the old one back.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== BRAND_KEY) return;
+      const b = loadBrand();
+      if (!b) return;
+      setName(b.name || seed.name);
+      setCity(b.city || seed.city);
+      setCuisine(b.cuisine || seed.cuisine);
+      setVoice(b.voice || seed.voice);
+      setSignature(b.signatureDishes || seed.signatureDishes);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-suggest a special the moment we have a name + city. The dish becomes
   // a placeholder the user can either keep or overwrite. Runs once.

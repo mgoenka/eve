@@ -22,7 +22,8 @@ export interface SavedEvening {
   story?: EveStory | null;
 }
 
-const KEY = 'eve.recentEvenings.v1';
+export const RECENT_EVENINGS_KEY = 'eve.recentEvenings.v1';
+const KEY = RECENT_EVENINGS_KEY;
 const MAX = 6;
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');

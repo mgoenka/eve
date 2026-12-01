@@ -57,6 +57,7 @@ import {
 import type { ImageLimit } from '../services/eveService';
 import {
   loadEvenings,
+  RECENT_EVENINGS_KEY,
   saveEvening,
   removeEvening,
   sanitizeEvening,
@@ -355,6 +356,14 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
 
   // Recent evenings (this device) + the visitor's hourly picture budget.
   const [recentEvenings, setRecentEvenings] = useState<SavedEvening[]>(() => loadEvenings());
+  // Evenings saved in another tab or synced from another device (the kit's backup fires 'storage'): show them.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === RECENT_EVENINGS_KEY) setRecentEvenings(loadEvenings());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const backupEntry = useBackupEntry(backup);
   const [imageLimit, setImageLimit] = useState<ImageLimit | null>(null);
   const eveningIdRef = useRef<string>(restoredEvening?.id || '');
