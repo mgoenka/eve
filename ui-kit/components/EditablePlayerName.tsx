@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
 import { Modal } from './Modal';
 import { Button } from './Button';
+import { cleanPlayerName } from '../utils/names';
 
 export type PlayerColorOption = string | { value: string; label: string };
 
@@ -73,7 +74,8 @@ export function EditablePlayerName({
   if (disabled) return <span className={className}>{children ?? name}</span>;
 
   const save = () => {
-    const next = draft.replace(/\s+/g, ' ').trim().slice(0, maxLength);
+    // First letter a capital, like every typed name (kit names.ts); a case-only edit still saves the new form.
+    const next = cleanPlayerName(draft, maxLength);
     if (!next) { setError(`Enter a name for this ${noun}.`); return; }
     if (next === name && (pick ?? '') === (color ?? '')) { setOpen(false); return; }
     const msg = onSave({ name: next, ...(colors.length ? { color: pick } : {}) });

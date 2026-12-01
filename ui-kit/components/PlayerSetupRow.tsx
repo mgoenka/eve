@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
+import { capFirst } from '../utils/names';
 import { CloseIcon, MinusIcon, PlusIcon } from './icons';
 
 export interface PlayerSetupRowProps {
@@ -76,7 +77,7 @@ export function PlayerSetupRow({
           autoComplete="off"
           aria-label={nameLabel}
           placeholder={nameLabel}
-          onChange={(e) => onNameChange(e.target.value)}
+          onChange={(e) => onNameChange(capFirst(e.target.value))}
           className="h-11 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-bg px-3 text-base text-mg-text placeholder:text-mg-subtle"
         />
         {onAiChange ? (

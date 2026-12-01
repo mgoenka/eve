@@ -9,6 +9,7 @@
  *  - Tests and development: a BroadcastChannel between tabs of one browser (`?nearbyDev=1`), same frames.
  *  - Anything else (a browser, an iPhone): none; the game stays online-only.
  */
+import { nameKey } from './names';
 import type { Link } from './localRoom';
 
 export interface NearbyRoomOffer {
@@ -71,6 +72,7 @@ export function devNearbyTransport(scope: string): NearbyTransport | null {
     kind: 'dev',
     async prepare() { return true; },
     async offer(room, onPeer, opts) {
+      room = nameKey(room); // rooms match whatever the case (the shell compares names exactly)
       const ch = new BroadcastChannel(name);
       const me = randomId();
       const peers = new Map<string, ReturnType<typeof makeLink>>();
@@ -91,6 +93,7 @@ export function devNearbyTransport(scope: string): NearbyTransport | null {
       return { stop() { for (const l of [...peers.values()]) l.close(); ch.close(); } };
     },
     find(room, timeoutMs) {
+      room = nameKey(room); // rooms match whatever the case (the shell compares names exactly)
       return new Promise((resolve) => {
         const ch = new BroadcastChannel(name);
         const me = randomId();
@@ -168,6 +171,7 @@ export function nativeNearbyTransport(): NearbyTransport | null {
       return n.status().catch(() => ({ available: false, permission: 'denied' as const, radios: false }));
     },
     async offer(room, onPeer, opts) {
+      room = nameKey(room); // rooms match whatever the case (the shell compares names exactly)
       const mine = ++latestNativeOffer;
       const peers = new Map<string, ReturnType<typeof makeLink>>();
       const off = onNearby((e) => {
@@ -184,6 +188,7 @@ export function nativeNearbyTransport(): NearbyTransport | null {
       return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); if (latestNativeOffer === mine) void n.stop(); } };
     },
     find(room, timeoutMs) {
+      room = nameKey(room); // rooms match whatever the case (the shell compares names exactly)
       return new Promise((resolve) => {
         let link: ReturnType<typeof makeLink> | null = null;
         let target = '';

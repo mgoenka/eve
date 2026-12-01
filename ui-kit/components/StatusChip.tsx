@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
 import { JOIN_NEARBY_HINT, JOIN_NETWORK_HINT } from '../utils/joinCode';
 import { copyToClipboard } from '../utils/share';
+import { displayRoomName, nameKey } from '../utils/names';
 import { CopyIcon, DoorIcon, QrCodeIcon } from './icons';
 import { LazyQRCode } from './LazyQRCode';
 import { Modal } from './Modal';
@@ -107,15 +108,18 @@ export function JoinNetworkHint({ className }: { className?: string }) {
 export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = true, onRename, maxLength = 24, className }: RoomChipProps) {
   const [qrOpen, setQrOpen] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(code);
+  // Codes stay lowercase on the wire; the chip shows the first letter as a capital (Mohit 2026-12-02).
+  const shown = displayRoomName(code);
+  const [draft, setDraft] = useState(shown);
   const input = useRef<HTMLInputElement>(null);
   const showQr = !!onQr || !!joinUrl;
-  useEffect(() => { if (!editing) setDraft(code); }, [code, editing]);
+  useEffect(() => { if (!editing) setDraft(shown); }, [shown, editing]);
   useEffect(() => { if (editing) input.current?.select(); }, [editing]);
   const save = () => {
     setEditing(false);
     const next = draft.trim().slice(0, maxLength);
-    if (next && next !== code) onRename?.(next);
+    // Names match whatever the case, so a case-only edit is not a rename.
+    if (next && nameKey(next) !== nameKey(code)) onRename?.(next);
   };
   return (
     <span className={cx('inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-mg-gold/35 bg-mg-gold/10 pl-3 pr-1 text-sm text-mg-gold', className)}>
@@ -130,7 +134,7 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
           onBlur={save}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); save(); }
-            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(code); setEditing(false); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(shown); setEditing(false); }
           }}
           className="h-9 w-[10ch] min-w-0 rounded-full border border-mg-gold/50 bg-mg-surface px-2 font-mono text-base font-bold text-mg-gold focus:outline-none focus:ring-2 focus:ring-mg-gold"
         />
@@ -138,21 +142,21 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
         <button
           type="button"
           onClick={() => setEditing(true)}
-          aria-label={`${label} ${code}. Tap to rename`}
+          aria-label={`${label} ${shown}. Tap to rename`}
           title="Tap to rename"
           className="min-h-11 whitespace-nowrap rounded-full px-1 font-mono text-base font-bold tracking-[0.15em] hover:bg-mg-gold/15"
         >
-          {code}
+          {shown}
         </button>
       ) : (
-        <span className="whitespace-nowrap font-mono text-base font-bold tracking-[0.15em]" aria-label={`${label} ${code}`}>{code}</span>
+        <span className="whitespace-nowrap font-mono text-base font-bold tracking-[0.15em]" aria-label={`${label} ${shown}`}>{shown}</span>
       )}
       {copy ? (
         <button
           type="button"
           aria-label={joinUrl ? 'Copy join link' : 'Copy room code'}
           title={joinUrl ? 'Copy join link' : 'Copy room code'}
-          onClick={() => void copyToClipboard(joinUrl ?? code, joinUrl ? 'Join link copied' : 'Room code copied')}
+          onClick={() => void copyToClipboard(joinUrl ?? shown, joinUrl ? 'Join link copied' : 'Room code copied')}
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-mg-gold/15"
         >
           <CopyIcon size={18} />
@@ -170,9 +174,9 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
         </button>
       ) : null}
       {joinUrl && !onQr ? (
-        <Modal open={qrOpen} onClose={() => setQrOpen(false)} title={`Join ${label.toLowerCase()} ${code}`} size="sm">
+        <Modal open={qrOpen} onClose={() => setQrOpen(false)} title={`Join ${label.toLowerCase()} ${shown}`} size="sm">
           <div className="flex flex-col items-center gap-3">
-            <LazyQRCode value={joinUrl} size={240} label={`QR code to join ${code}`} />
+            <LazyQRCode value={joinUrl} size={240} label={`QR code to join ${shown}`} />
             <p className="break-all text-center text-sm text-mg-muted">{joinUrl}</p>
             <JoinNetworkHint />
           </div>
