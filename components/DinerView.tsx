@@ -3131,7 +3131,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         {phase === 'ready' && stops.length > 0 && <MoreApps className="mt-12" />}
       </main>
 
-      <AppFooter className="py-6">
+      <AppFooter>
         <p className="text-xs text-white/55 italic font-serif">Eve · Yours, quietly</p>
       </AppFooter>
       <BackupModal open={backupEntry.open} onClose={backupEntry.close} backup={backup} what="Your recent evenings and restaurant profile" noun="evenings" {...(backupEntry.initialCode ? { initialCode: backupEntry.initialCode } : {})} />

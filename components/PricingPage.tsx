@@ -243,7 +243,7 @@ export function PricingPage({ onBack }: Props) {
       </main>
       )}
 
-      <AppFooter className="py-8">
+      <AppFooter>
         <p className="flex flex-wrap items-center justify-center text-xs text-white/55 italic font-serif">
           <span className="px-2">Yours, quietly.</span>
           <a href="/" className="inline-flex min-h-11 items-center px-2 hover:text-eve-cream">Eve home</a>

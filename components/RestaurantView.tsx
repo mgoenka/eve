@@ -998,7 +998,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         )}
       </main>
 
-      <AppFooter className="py-6">
+      <AppFooter>
         <p className="text-xs text-white/55 tracking-[0.3em] uppercase">Eve · For Restaurants</p>
       </AppFooter>
     </div>
