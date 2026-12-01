@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 28dc988 2026-12-01T09:02:39Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 1770d12 2026-12-01T09:57:31Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
@@ -37,7 +37,7 @@ export type PulseEvent = (typeof EVENTS)[number];
 export const PLATFORMS = ["web", "android", "tv"] as const;
 export const FORMS = ["phone", "tablet", "desktop"] as const;
 /** At most this many beacons per device per day are counted (a stuck loop can't inflate anything). */
-/** Scrambled device records are deleted after this long without use (privacy policy, section 14). */
+/** Scrambled device records are deleted after this long without use (privacy policy, section 15 #usage). */
 export const DEVICE_TTL_MS = 395 * 24 * 3600_000; // 13 months
 /** Party-game fingerprints only dedupe screens of one game: keep them two days. */
 export const GAME_TTL_MS = 2 * 24 * 3600_000;
