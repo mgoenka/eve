@@ -285,7 +285,7 @@ export interface NarrationInput {
 }
 
 export function narrationPrompt({ title, vibe, stops }: NarrationInput): string {
-  const vibeMeta = VIBES.find((v) => v.id === vibe) || VIBES[0];
+  const vibeMeta = VIBES.find((v) => v.id === vibe) || VIBES.find((v) => v.id === 'date_night')!;
   const stopsText = stops
     .map(
       (s, i) =>

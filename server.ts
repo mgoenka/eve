@@ -1192,7 +1192,7 @@ app.post('/api/plan-experience/skeleton', metered('plan', estSkeleton, async (re
   const durationLine = `Total evening length: about ${durationHours} hours. Plan exactly ${stopCount} stops so the schedule fills that window without rushing or padding.`;
 
   const dietaryStr = dietary.length ? dietary.join(', ') : 'no specific restrictions';
-  const vibeMeta = VIBES.find((v) => v.id === vibe) || VIBES[0];
+  const vibeMeta = VIBES.find((v) => v.id === vibe) || VIBES.find((v) => v.id === 'date_night')!;
   const cuisineLine = cuisinePref ? `Preferred cuisine for the dinner anchor: ${cuisinePref}.` : '';
   let whenLine = '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(whenISO)) {

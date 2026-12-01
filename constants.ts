@@ -31,7 +31,10 @@ export interface CuisineOption {
   label: string;
 }
 
-export const CUISINES: CuisineOption[] = [
+/** Pick lists are alphabetical (Mohit 2026-12-01: default lists A–Z). */
+const sortedByLabel = <T extends { label: string }>(list: T[]): T[] => [...list].sort((a, b) => a.label.localeCompare(b.label));
+
+export const CUISINES: CuisineOption[] = sortedByLabel<CuisineOption>([
   { id: 'Indian', label: 'Indian' },
   { id: 'Italian', label: 'Italian' },
   { id: 'Thai', label: 'Thai' },
@@ -44,7 +47,7 @@ export const CUISINES: CuisineOption[] = [
   { id: 'Korean', label: 'Korean' },
   { id: 'Fusion', label: 'Fusion' },
   { id: 'Cafe', label: 'Cafe' },
-];
+]);
 
 export interface VibeOption {
   id: Vibe;
@@ -53,7 +56,7 @@ export interface VibeOption {
   hint: string;
 }
 
-export const VIBES: VibeOption[] = [
+export const VIBES: VibeOption[] = sortedByLabel<VibeOption>([
   {
     id: 'date_night',
     label: 'Date Night',
@@ -90,14 +93,14 @@ export const VIBES: VibeOption[] = [
     emoji: '·',
     hint: 'Just you. Unhurried, contemplative, somewhere you can think.',
   },
-];
+]);
 
 export interface DietaryOption {
   id: DietaryPreference;
   label: string;
 }
 
-export const DIETARY_PREFERENCES: DietaryOption[] = [
+export const DIETARY_PREFERENCES: DietaryOption[] = sortedByLabel<DietaryOption>([
   { id: 'vegetarian', label: 'Vegetarian' },
   { id: 'vegan', label: 'Vegan' },
   { id: 'gluten_free', label: 'Gluten-free' },
@@ -105,14 +108,14 @@ export const DIETARY_PREFERENCES: DietaryOption[] = [
   { id: 'halal', label: 'Halal' },
   { id: 'kosher', label: 'Kosher' },
   { id: 'nut_free', label: 'Nut-free' },
-];
+]);
 
 export interface StopKindMeta {
   kind: StopKind;
   label: string;
 }
 
-export const STOP_KINDS: StopKindMeta[] = [
+export const STOP_KINDS: StopKindMeta[] = sortedByLabel<StopKindMeta>([
   { kind: 'dinner', label: 'Dinner' },
   { kind: 'dessert', label: 'Dessert' },
   { kind: 'drink', label: 'Drinks' },
@@ -120,7 +123,7 @@ export const STOP_KINDS: StopKindMeta[] = [
   { kind: 'live_music', label: 'Live Music' },
   { kind: 'view', label: 'A View' },
   { kind: 'activity', label: 'Activity' },
-];
+]);
 
 export interface SampleQuery {
   id: string;
