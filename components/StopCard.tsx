@@ -3,7 +3,7 @@ import { MapPin, Clock, Footprints, Sparkles, BookOpen } from 'lucide-react';
 import type { ExperienceStop, StopKind } from '../types';
 import { STOP_KINDS } from '../constants';
 import { buildReservationLinks } from '../lib/reservations';
-import { ExternalLinkIcon, ImageIcon, ReportContentButton, RetryIcon, openCreditsSheet, speculativeAiAllowed, useCredits } from '../ui-kit';
+import { ExternalLinkIcon, ImageIcon, ReportContentButton, SparklesIcon, RetryIcon, openCreditsSheet, speculativeAiAllowed, useCredits } from '../ui-kit';
 import { checkReservations } from '../services/eveService';
 
 interface Props {
@@ -162,7 +162,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
                   onClick={() => openCreditsSheet('insufficient')}
                   className="mt-1 inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-eve-ink/70 hover:bg-eve-ink/90 border border-eve-gold/40 text-eve-gold text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
                 >
-                  <Sparkles size={14} />
+                  <SparklesIcon size={14} />
                   Get Sparks to see pictures
                 </button>
               </>

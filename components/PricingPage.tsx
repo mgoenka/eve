@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, Sparkles, Loader2 } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, BackIcon, isNativeApp } from '../ui-kit';
+import { AppFooter, AppHeader, BackIcon, SparklesIcon, isNativeApp } from '../ui-kit';
 
 const RESTAURANT_FEATURES = [
   'Daily AI content pack — Instagram, Reel, menu card, email, SMS',
@@ -103,7 +103,7 @@ export function PricingPage({ onBack }: Props) {
             onClick={onBack}
             className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-base bg-eve-ink-soft text-eve-gold border border-eve-gold/25 hover:bg-mg-surface-2 hover:border-eve-gold/45 transition-all shadow-lg shadow-eve-gold/15"
           >
-            <Sparkles size={16} />
+            <SparklesIcon size={16} />
             Plan an evening
           </button>
         </main>
@@ -160,7 +160,7 @@ export function PricingPage({ onBack }: Props) {
                 </>
               ) : (
                 <>
-                  <Sparkles size={16} />
+                  <SparklesIcon size={16} />
                   {SUBSCRIPTIONS_ENABLED ? 'Start Diner Premium' : 'Coming soon'}
                 </>
               )}
@@ -202,7 +202,7 @@ export function PricingPage({ onBack }: Props) {
                 </>
               ) : (
                 <>
-                  <Sparkles size={16} />
+                  <SparklesIcon size={16} />
                   {SUBSCRIPTIONS_ENABLED ? 'Start Restaurant Pro' : 'Coming soon'}
                 </>
               )}

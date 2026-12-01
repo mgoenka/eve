@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Wand2, RotateCcw, ChefHat, Lightbulb, Loader2, TrendingUp, Link as LinkIcon } from 'lucide-react';
+import { Wand2, RotateCcw, ChefHat, Lightbulb, Loader2, TrendingUp, Link as LinkIcon } from 'lucide-react';
 import { CheckIcon, CopyIcon, DownloadIcon, SendIcon } from '../ui-kit/components/icons';
 import { CUISINES, DEMO_RESTAURANTS } from '../constants';
 import type { Cuisine, ContentPack, RestaurantBrand } from '../types';
@@ -8,7 +8,7 @@ import type { SuggestSpecialResponse } from '../services/eveService';
 import { EveLogo } from './EveLogo';
 import { BRAND_KEY, loadBrand, saveBrand, shouldSaveBrand } from '../lib/brandStore';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, CreditsChip, IconButton, ReportContentButton, isNativeApp, speculativeAiAllowed, trackPulse, useCredits } from '../ui-kit';
+import { AppFooter, AppHeader, CreditsChip, IconButton, ReportContentButton, SparklesIcon, isNativeApp, speculativeAiAllowed, trackPulse, useCredits } from '../ui-kit';
 
 interface Props {
   onSwitchToDiner: () => void;
@@ -453,7 +453,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
             aria-label="For diners"
             title="For diners"
           >
-            <Sparkles size={18} className="text-eve-cream/70" />
+            <SparklesIcon size={18} className="text-eve-cream/70" />
           </IconButton>
           </>
         }
@@ -579,7 +579,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream"
               >
-                <Sparkles size={11} />
+                <SparklesIcon size={11} />
                 {d.name}
               </button>
             ))}

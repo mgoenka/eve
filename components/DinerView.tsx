@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Sparkles,
   Wand2,
   Store,
   ArrowUpRight,
   ArrowDownRight,
-  Clock as ClockIcon,
+  Clock,
   Leaf,
   Coins,
   Footprints,
@@ -61,8 +60,8 @@ import { eveningNow, minutesText } from '../lib/tonight';
 import { StopCard } from './StopCard';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
-import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
+import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, SparklesIcon, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
+import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
   onSwitchToRestaurant: () => void;
@@ -2389,7 +2388,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 </label>
                 <div className="relative">
                   <div className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-xl bg-eve-gold/15 text-eve-gold pointer-events-none z-10">
-                    <ClockIcon size={16} />
+                    <Clock size={16} />
                   </div>
                   <input
                     type="date"
@@ -2413,7 +2412,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 </label>
                 <div className="relative">
                   <div className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-xl bg-eve-gold/15 text-eve-gold pointer-events-none z-10">
-                    <ClockIcon size={16} />
+                    <Clock size={16} />
                   </div>
                   <input
                     type="time"
@@ -2566,7 +2565,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     onClick={() => applySample(s.id)}
                     className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors"
                   >
-                    <Sparkles size={11} />
+                    <SparklesIcon size={11} />
                     {s.label}
                   </button>
                 ))}
@@ -2743,7 +2742,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 onClick={reset}
                 className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors"
               >
-                <Sparkles size={11} />
+                <SparklesIcon size={11} />
                 A friend planned this. Plan your own evening.
               </button>
             </div>
@@ -2999,7 +2998,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           {[
             { label: 'More upscale', icon: ArrowUpRight, suffix: ' Make every stop more upscale and refined.' },
             { label: 'More casual', icon: ArrowDownRight, suffix: ' Make every stop more casual and easygoing.' },
-            { label: 'Earlier', icon: ClockIcon, suffix: '' },
+            { label: 'Earlier', icon: Clock, suffix: '' },
             { label: 'Vegan only', icon: Leaf, suffix: ' Strictly vegan across all stops.' },
             { label: 'Cheaper', icon: Coins, suffix: '' },
           ].map((chip) => {
