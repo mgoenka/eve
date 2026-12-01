@@ -44,7 +44,15 @@ function fold(line: string): string {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const local = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+/**
+ * A floating (wall-clock) time `minutes` after midnight of y-m-d. Worked out on the UTC calendar, which has no
+ * daylight-saving jumps: on a DST night a 2:30 AM stop stays 2:30 and a 60-minute stop still ends an hour later on
+ * the clock, as the cards show.
+ */
+const floating = (y: number, m: number, d: number, minutes: number) => {
+  const t = new Date(Date.UTC(y, m - 1, d, 0, minutes));
+  return `${t.getUTCFullYear()}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}T${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}00`;
+};
 const utc = (d: Date) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 
 /**
@@ -69,8 +77,6 @@ export function eveningIcs(opts: { title: string; city: string; dateISO: string;
       }
     }
     const len = Math.max(15, Math.round(s.durationMinutes || 60));
-    const begin = new Date(y!, (m ?? 1) - 1, d ?? 1, 0, start);
-    const end = new Date(begin.getTime() + len * 60_000);
     prevStart = start;
     prevEnd = start + len;
     const label = KIND_LABEL[s.kind] ?? 'Stop';
@@ -79,8 +85,8 @@ export function eveningIcs(opts: { title: string; city: string; dateISO: string;
       'BEGIN:VEVENT',
       `UID:${utc(now)}-${i}-${Math.random().toString(36).slice(2, 10)}@eve.mohitgoenka.com`,
       `DTSTAMP:${utc(now)}`,
-      `DTSTART:${local(begin)}`,
-      `DTEND:${local(end)}`,
+      `DTSTART:${floating(y!, m ?? 1, d ?? 1, start)}`,
+      `DTEND:${floating(y!, m ?? 1, d ?? 1, start + len)}`,
       fold(`SUMMARY:${esc(`${label}: ${s.name}`)}`),
       fold(`LOCATION:${esc(opts.city ? `${s.name}, ${opts.city}` : s.name)}`),
       fold(`DESCRIPTION:${esc(desc)}`),

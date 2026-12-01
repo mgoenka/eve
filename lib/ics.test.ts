@@ -22,3 +22,17 @@ test('one event per stop at its arrival time, past midnight on the next day', ()
   assert.match(ics.replace(/\r\n /g, ''), /Jazz\\, pasta\\; gelato/);
   assert.ok(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75));
 });
+
+test('daylight-saving nights keep the times on the cards (floating wall-clock times)', () => {
+  // US clocks go back at 2 AM on 2026-11-01 and forward at 2 AM on 2026-03-08.
+  const back = eveningIcs({ title: 'Late', city: '', dateISO: '2026-10-31', stops: [
+    { kind: 'drink', name: 'Bar', approxArrival: '11:30 PM', durationMinutes: 60 },
+    { kind: 'dessert', name: 'Diner', approxArrival: '1:30 AM', durationMinutes: 60 },
+  ] });
+  assert.match(back, /DTSTART:20261101T013000\r\nDTEND:20261101T023000/);
+  const fwd = eveningIcs({ title: 'Late', city: '', dateISO: '2026-03-07', stops: [
+    { kind: 'drink', name: 'Bar', approxArrival: '11:30 PM', durationMinutes: 60 },
+    { kind: 'walk', name: 'Pier', approxArrival: '2:30 AM', durationMinutes: 30 },
+  ] });
+  assert.match(fwd, /DTSTART:20260308T023000\r\nDTEND:20260308T030000/);
+});
