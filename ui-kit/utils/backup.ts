@@ -1,6 +1,6 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import { FetchError, fetchJson } from './fetchJson';
-import { safeGet, safeRemove, safeSet } from './storage';
+import { RESET_SAVED_DATA_EVENT, matchesKeyPattern, safeGet, safeRemove, safeSet, type ResetSavedDataDetail } from './storage';
 import { showToast } from './toastBus';
 import { KEY_ALPHABET, KEY_LENGTH, LIMITS, cleanFamilyRecord, cleanRecord, mergeFamily, normalizeKey, parseBackupFile, planFamily, randomCode, type BackupFile, type FamilyRecord, type SyncRecord, type SyncResponse } from './backupProtocol';
 import { nativeShell } from './nativeShell';
@@ -12,7 +12,8 @@ import { nativeShell } from './nativeShell';
  * (server-kit/backup) under a private 32-character key, debounced after each change, and pulled on open, when the
  * tab comes back, when the network returns and every `pullEveryMs` while visible. The newest change (updatedAt)
  * wins per record. A short one-use link code (or its QR) pairs another device; the recovery key restores a lost one.
- * "Export to file" / "Import from file" work without the cloud.
+ * "Export to file" / "Import from file" work without the cloud. Several tabs of the app on one device share the
+ * records: each takes the others' changes (storage events, and before every save) and the backup switch.
  *
  * Two ways to use it:
  *   - records you own: `backup.put(kind, id, data)`, `backup.remove(id)`, `backup.live(kind)` (Scorer);
@@ -174,6 +175,13 @@ export interface Backup {
   eraseCloud(): Promise<void>;
   /** Forget the backup on this device only (the cloud copy stays under the recovery key). */
   forgetDevice(): void;
+  /**
+   * Forget these records on this device without deleting them anywhere (no tombstones): the next pull brings them
+   * back from the cloud. ErrorBoundary's "Erase and reload" uses it (through backupKeys) for the keys it erases.
+   */
+  dropLocal(ids: string[]): void;
+  /** Called with ErrorBoundary's erase patterns (undefined: everything) before it erases; then the backup stops. */
+  onReset(fn: (keys: string[] | undefined) => void): () => void;
   /** Records in the file are added to this device (the file's copy wins) and then backed up. */
   importFile(file: Blob): Promise<{ imported: number } | { error: 'not_backup' | 'other_app' | 'empty' }>;
 }
@@ -182,6 +190,11 @@ interface Persisted {
   records: Record<string, SyncRecord>;
   dirty: string[];
   cursor: number;
+  /**
+   * When this device's backup last started over (forgetDevice; ms, 0 = never): another tab's copy from before that
+   * is stale and must not bring the forgotten records back; a copy from after it means this tab must start over too.
+   */
+  gen?: number;
 }
 
 const enc = new TextEncoder();
@@ -217,28 +230,70 @@ export function createBackup(opts: BackupOptions): Backup {
   const switchMode = opts.switchMode ?? 'adopt';
   const hasWindow = typeof window !== 'undefined';
 
-  const load = (): Persisted => {
+  /** The stored text this tab last read or wrote (db / prefs): anything else there was written by another tab. */
+  let lastDbText: string | null = null;
+  let lastPrefsText: string | null = null;
+  const parseDb = (raw: string | null): Persisted | null => {
     try {
-      const raw = safeGet(keys.db);
       if (raw) {
         const p = JSON.parse(raw) as Persisted;
-        if (p && p.records && typeof p.records === 'object' && !Array.isArray(p.records) && Array.isArray(p.dirty) && typeof p.cursor === 'number') return p;
+        if (p && p.records && typeof p.records === 'object' && !Array.isArray(p.records) && Array.isArray(p.dirty) && typeof p.cursor === 'number') {
+          return { records: p.records, dirty: p.dirty, cursor: p.cursor, gen: Number.isFinite(p.gen) ? Number(p.gen) : 0 };
+        }
       }
     } catch {
-      /* corrupt: start fresh */
+      /* corrupt */
     }
-    return { records: {}, dirty: [], cursor: 0 };
+    return null;
+  };
+  const load = (): Persisted => {
+    const raw = safeGet(keys.db);
+    lastDbText = raw;
+    return parseDb(raw) ?? { records: {}, dirty: [], cursor: 0, gen: 0 };
   };
 
-  const prefs = (() => {
+  type Prefs = { enabled: boolean; lastSyncAt: number; used: boolean; at: number; onAt: number; solo: boolean };
+  const parsePrefs = (raw: string | null): Prefs => {
     try {
-      const p = JSON.parse(safeGet(keys.prefs) || '{}') as { enabled?: boolean; lastSyncAt?: number; used?: boolean; at?: number; onAt?: number; solo?: boolean };
+      const p = JSON.parse(raw || '{}') as Partial<Prefs>;
       return { enabled: cloud && (p.enabled ?? opts.defaultEnabled ?? true), lastSyncAt: p.lastSyncAt ?? 0, used: !!p.used, at: p.at ?? 0, onAt: p.onAt ?? 0, solo: !!p.solo };
     } catch {
       return { enabled: cloud && (opts.defaultEnabled ?? true), lastSyncAt: 0, used: false, at: 0, onAt: 0, solo: false };
     }
-  })();
-  const savePrefs = () => safeSet(keys.prefs, JSON.stringify(prefs));
+  };
+  const prefs: Prefs = parsePrefs((lastPrefsText = safeGet(keys.prefs)));
+  /**
+   * Another tab's settings (it keeps its own copy in memory): its newer switch (onAt) and key change (at) win, so this
+   * tab never turns the backup back on with its next save. True when the switch changed here.
+   */
+  const mergePrefs = (raw: string): boolean => {
+    const o = parsePrefs(raw);
+    let flipped = false;
+    if (o.onAt > prefs.onAt) {
+      prefs.onAt = o.onAt;
+      flipped = prefs.enabled !== o.enabled;
+      prefs.enabled = o.enabled;
+    }
+    if (o.at > prefs.at) {
+      prefs.at = o.at;
+      prefs.solo = o.solo;
+    }
+    prefs.used ||= o.used;
+    prefs.lastSyncAt = Math.max(prefs.lastSyncAt, o.lastSyncAt);
+    return flipped;
+  };
+  const switchFlipped = () => {
+    state = prefs.enabled ? (state === 'off' ? 'idle' : state) : 'off';
+    emit();
+    if (prefs.enabled) scheduleSync(300);
+  };
+  const savePrefs = () => {
+    const cur = safeGet(keys.prefs);
+    const flipped = cur !== null && cur !== lastPrefsText && mergePrefs(cur);
+    const text = JSON.stringify(prefs);
+    if (safeSet(keys.prefs, text)) lastPrefsText = text;
+    if (flipped) switchFlipped();
+  };
 
   let db = load();
   const dirty = new Set(db.dirty);
@@ -249,25 +304,147 @@ export function createBackup(opts: BackupOptions): Backup {
   const appliedListeners = new Set<(r: SyncRecord[], why: ApplyReason) => void>();
   const beforeListeners = new Set<() => void>();
 
+  // ---------- other tabs ----------
+  // Every tab of the app keeps its own copy of the records in memory but they share one stored copy: without this, the
+  // tab that saved last wrote its old copy over the other's new records (Scorer: a game played in one tab vanished
+  // when a tab left open on another screen saved; offline or with the backup off, it was gone for good).
+  /** The key db.cursor belongs to (another tab may link / restore another key: then pull that one from the start). */
+  let cursorKey: string | null = normalizeKey(safeGet(keys.key) ?? '');
+  /**
+   * Another tab forgot the backup on this device (account deletion / "forget") at `gen`: this tab drops its records
+   * too, except changes made here after that moment (`keepAfter`) and not backed up yet (0: the moment is unknown).
+   */
+  function startedOverElsewhere(gen: number, keepAfter = gen) {
+    epoch++;
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    clearTimeout(syncTimer);
+    const keep = keepAfter > 0 ? Object.values(db.records).filter((r) => dirty.has(r.id) && r.updatedAt > keepAfter) : [];
+    db = { records: Object.fromEntries(keep.map((r) => [r.id, r])), dirty: [], cursor: 0, gen };
+    dirty.clear();
+    for (const r of keep) dirty.add(r.id);
+    cursorKey = normalizeKey(safeGet(keys.key) ?? '');
+    Object.assign(prefs, parsePrefs((lastPrefsText = safeGet(keys.prefs))));
+    state = prefs.enabled ? 'idle' : 'off';
+    lastError = undefined;
+  }
+  /**
+   * Takes another tab's stored copy into this tab's: the newer copy of each record (updatedAt, as a sync does) with
+   * that tab's "not backed up yet" marks. `ahead`: this tab holds something the stored copy lacks (write it back).
+   */
+  function absorb(raw: string | null): { got: SyncRecord[]; ahead: boolean } {
+    const got: SyncRecord[] = [];
+    const other = parseDb(raw);
+    if (!other) return { got, ahead: liveCount() > 0 || dirty.size > 0 };
+    const og = other.gen ?? 0;
+    // A tab still holding the records from before this device's backup started over: ignore them.
+    if (og < (db.gen ?? 0)) return { got, ahead: true };
+    if (og > (db.gen ?? 0)) startedOverElsewhere(og);
+    const theirDirty = new Set(other.dirty);
+    for (const [id, r] of Object.entries(other.records)) {
+      if (!r || typeof r !== 'object' || r.id !== id || typeof r.updatedAt !== 'number') continue;
+      const mine = db.records[id];
+      if (!mine || r.updatedAt > mine.updatedAt) {
+        db.records[id] = r;
+        if (theirDirty.has(id)) dirty.add(id);
+        else dirty.delete(id);
+        got.push(r);
+      } else if (r.updatedAt === mine.updatedAt && !theirDirty.has(id)) {
+        dirty.delete(id); // the same version, which that tab (or a pull) has already backed up
+      }
+    }
+    let ahead = false;
+    for (const [id, r] of Object.entries(db.records)) {
+      const theirs = other.records[id];
+      if (!theirs || theirs.updatedAt < r.updatedAt) { ahead = true; break; }
+    }
+    return { got, ahead };
+  }
+  /** After absorbing: the app hears about the records that changed (backupKeys apps get them from their own keys). */
+  const absorbed = (got: SyncRecord[]) => {
+    if (!got.length) return;
+    emit();
+    if (!opts.metaOnly) applied(got, 'sync');
+  };
+
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let quotaWarned = false;
+  /** "Erase and reload" is running: nothing more is written or synced from this page. */
+  let frozen = false;
+  const resetListeners = new Set<(keys: string[] | undefined) => void>();
   function persistNow() {
     clearTimeout(saveTimer);
     saveTimer = undefined;
+    if (frozen) return;
+    // Another tab wrote since this one last did: take its records first (its storage event may not be here yet).
+    const cur = safeGet(keys.db);
+    let got: SyncRecord[] = [];
+    if (cur !== lastDbText) {
+      if (cur === null) startedOverElsewhere(db.gen ?? 0, 0); // removed by another tab (an older app version forgetting)
+      else got = absorb(cur).got;
+    }
     db.dirty = [...dirty];
-    const ok = safeSet(keys.db, JSON.stringify(db));
+    const text = JSON.stringify(db);
+    const ok = safeSet(keys.db, text);
+    if (ok) lastDbText = text;
     if (!ok && !quotaWarned) {
       quotaWarned = true;
       showToast({ message: opts.storageFullMessage ?? "This device's storage is full. Your latest changes are only in the cloud backup.", tone: 'warning' });
     }
+    absorbed(got);
   }
   const persist = () => {
+    if (frozen) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(persistNow, 150);
   };
   if (hasWindow) {
     window.addEventListener('pagehide', () => saveTimer && persistNow());
     document.addEventListener('visibilitychange', () => document.hidden && saveTimer && persistNow());
+    // ErrorBoundary's "Erase and reload": the app's own handlers (backupKeys drops its records for the erased keys),
+    // then nothing more from this page (the reload follows; a sync or a scan now would push the erase as deletions).
+    window.addEventListener(RESET_SAVED_DATA_EVENT, (e: Event) => {
+      const pats = (e as CustomEvent<ResetSavedDataDetail | null>).detail?.keys;
+      const keysList = Array.isArray(pats) && pats.length ? pats.filter((x): x is string => typeof x === 'string') : undefined;
+      for (const fn of resetListeners) {
+        try {
+          fn(keysList);
+        } catch (err) {
+          console.error('[backup] reset listener failed', err);
+        }
+      }
+      paused = true;
+      frozen = true;
+      clearTimeout(saveTimer);
+      clearTimeout(syncTimer);
+    });
+    window.addEventListener('storage', (e: StorageEvent) => {
+      try { if (e.storageArea && e.storageArea !== window.localStorage) return; } catch { /* no storage */ }
+      const all = e.key === null; // localStorage.clear() in another tab
+      if (all || e.key === keys.db) {
+        const cur = safeGet(keys.db);
+        if (cur !== lastDbText) {
+          if (cur === null) {
+            startedOverElsewhere(db.gen ?? 0, 0);
+            lastDbText = null;
+            emit();
+          } else {
+            const { got, ahead } = absorb(cur);
+            lastDbText = cur;
+            if (ahead) persist();
+            if (!got.length) emit(); // counts / "not backed up yet" may have changed
+            absorbed(got);
+          }
+        }
+      }
+      if (all || e.key === keys.prefs) {
+        const cur = safeGet(keys.prefs);
+        if (cur !== null && cur !== lastPrefsText) {
+          lastPrefsText = cur;
+          if (mergePrefs(cur)) switchFlipped();
+        }
+      }
+    });
   }
 
   function emit() {
@@ -431,6 +608,12 @@ export function createBackup(opts: BackupOptions): Backup {
     emit();
     const myEpoch = epoch;
     const got: SyncRecord[] = [];
+    // Another tab linked / restored another key: this tab's cursor is the old key's, so pull the new one from the start.
+    const syncKey = getKey();
+    if (cursorKey !== syncKey) {
+      db.cursor = 0;
+      cursorKey = syncKey;
+    }
     try {
       const token = await authToken();
       let rounds = 0;
@@ -502,7 +685,7 @@ export function createBackup(opts: BackupOptions): Backup {
             if (!same || adopting) got.push(r);
           }
         }
-        if (typeof res.cursor === 'number') db.cursor = res.cursor;
+        if (typeof res.cursor === 'number' && cursorKey === syncKey) db.cursor = res.cursor;
         more = !!res.more;
         if (!batch.length && !more) break;
       }
@@ -510,7 +693,7 @@ export function createBackup(opts: BackupOptions): Backup {
       prefs.used = true;
       savePrefs();
       lastError = undefined;
-      state = 'idle';
+      state = prefs.enabled ? 'idle' : 'off'; // another tab may have turned it off meanwhile
       // The first real sync of this app's own key: offer it to the other apps (they adopt it if nothing stronger).
       if (family && !famPublishedAfterSync) {
         famPublishedAfterSync = true;
@@ -536,15 +719,21 @@ export function createBackup(opts: BackupOptions): Backup {
 
   function applyEnabled(on: boolean) {
     prefs.enabled = on;
-    savePrefs();
-    state = on ? 'idle' : 'off';
+    savePrefs(); // may take a newer switch from another tab
+    state = prefs.enabled ? 'idle' : 'off';
     emit();
-    if (on) void syncNow();
+    if (prefs.enabled) void syncNow();
   }
   /** The person's switch: also every family app's. */
   function setEnabled(on: boolean) {
     if (!cloud) return;
-    prefs.onAt = Date.now();
+    // Newer than any switch another tab made (even in the same millisecond): the person's latest click wins.
+    const cur = safeGet(keys.prefs);
+    if (cur !== null && cur !== lastPrefsText) {
+      lastPrefsText = cur;
+      mergePrefs(cur);
+    }
+    prefs.onAt = Math.max(Date.now(), prefs.onAt + 1);
     applyEnabled(on);
     void familyStep(true);
   }
@@ -584,6 +773,7 @@ export function createBackup(opts: BackupOptions): Backup {
     await running?.catch(() => undefined);
     safeSet(keys.key, k);
     db.cursor = 0;
+    cursorKey = k;
     if (byPerson) prefs.enabled = cloud;
     if (!prefs.enabled) {
       // Backup is off here: no network. Everything on this device goes up once it is turned on.
@@ -706,8 +896,13 @@ export function createBackup(opts: BackupOptions): Backup {
     clearTimeout(saveTimer);
     clearTimeout(syncTimer);
     for (const k of [keys.db, keys.key, keys.prefs, `${app}:backup:seen:v1`, `${app}:backup:family:v1`]) safeRemove(k);
-    db = { records: {}, dirty: [], cursor: 0 };
+    // An empty copy that says when the backup started over: the app's other tabs drop their records (and their old
+    // copies can't be written back) instead of putting the forgotten records here again.
+    db = { records: {}, dirty: [], cursor: 0, gen: Math.max(Date.now(), (db.gen ?? 0) + 1) };
     dirty.clear();
+    cursorKey = null;
+    lastPrefsText = null;
+    if (safeSet(keys.db, JSON.stringify(db))) lastDbText = JSON.stringify(db);
     prefs.lastSyncAt = 0;
     prefs.used = false;
     prefs.at = 0;
@@ -718,6 +913,22 @@ export function createBackup(opts: BackupOptions): Backup {
     prefs.enabled = cloud && (opts.defaultEnabled ?? true);
     state = prefs.enabled ? 'idle' : 'off';
     lastError = undefined;
+    emit();
+  }
+  function dropLocal(ids: string[]) {
+    let any = false;
+    for (const id of ids) {
+      if (db.records[id] || dirty.has(id)) any = true;
+      delete db.records[id];
+      dirty.delete(id);
+    }
+    if (!any) return;
+    // A fresh pull brings them back (this device no longer has them, and nothing told the cloud they were deleted).
+    db.cursor = 0;
+    const wasFrozen = frozen;
+    frozen = false;
+    persistNow();
+    frozen = wasFrozen;
     emit();
   }
   async function eraseCloud() {
@@ -828,6 +1039,11 @@ export function createBackup(opts: BackupOptions): Backup {
     importFile,
     eraseCloud,
     forgetDevice,
+    dropLocal,
+    onReset(fn) {
+      resetListeners.add(fn);
+      return () => resetListeners.delete(fn);
+    },
   };
   return backup;
 }
@@ -1211,6 +1427,25 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
     }
   }
 
+  // "Erase and reload" (ErrorBoundary) on some of these keys: forget their records and seen hashes on this device
+  // only, and stop scanning. Before: the next scan saw the erased keys gone and pushed their deletion everywhere.
+  const offReset = backup.onReset((patterns) => {
+    clearInterval(timer);
+    const ids: string[] = [];
+    for (const spec of specs) {
+      if (!matchesKeyPattern(spec.key, patterns)) continue;
+      if (!isItems(spec)) ids.push(wholeId(spec));
+      else {
+        const prefix = itemRecId(spec, '').slice(0, 11);
+        for (const rid of new Set([...Object.keys(seen), ...backup.all().map((r) => r.id)])) if (rid.startsWith(prefix)) ids.push(rid);
+      }
+      lastRaw.delete(spec.key);
+    }
+    if (!ids.length) return;
+    for (const id of ids) delete seen[id];
+    saveSeen();
+    backup.dropLocal(ids);
+  });
   const offBefore = backup.beforeSync(scan);
   const offApplied = backup.onApplied(applyRemote);
   scan();
@@ -1234,6 +1469,7 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
     stop() {
       offBefore();
       offApplied();
+      offReset();
       clearInterval(timer);
       if (hasWindow) window.removeEventListener('storage', onStorage);
     },

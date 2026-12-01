@@ -17,7 +17,10 @@ interface Totals {
 
 let cache: Promise<Totals | null> | null = null;
 function load(): Promise<Totals | null> {
-  cache ??= fetch('/api/pulse/public', { headers: { accept: 'application/json' } })
+  if (cache) return cache;
+  // A timeout like every kit request (a hung request would keep the line from ever showing this page load).
+  const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(8000) : undefined;
+  cache = fetch('/api/pulse/public', { headers: { accept: 'application/json' }, ...(signal ? { signal } : {}) })
     .then((r) => (r.ok ? r.json() : null))
     .then((j: { app?: Totals | null } | null) => j?.app ?? null)
     .catch(() => null);

@@ -141,12 +141,16 @@ function onNearby(fn: (e: NearbyEvent) => void): () => void {
   return () => window.removeEventListener('mg-nearby', h);
 }
 
+/**
+ * The shell holds one room at a time: only the newest offer may stop it (an overtaken one just lets go). Shared by
+ * every native transport on the page (the relay and the offline room each make their own), since there is one shell.
+ */
+let latestNativeOffer = 0;
+
 /** Nearby Connections in the Android app. One room at a time (host or phone). */
 export function nativeNearbyTransport(): NearbyTransport | null {
   const n = nativeBridge();
   if (!n) return null;
-  /** The shell holds one room at a time: only the newest offer may stop it (an overtaken one just lets go). */
-  let latestOffer = 0;
   return {
     kind: 'native',
     async prepare() {
@@ -164,7 +168,7 @@ export function nativeNearbyTransport(): NearbyTransport | null {
       return n.status().catch(() => ({ available: false, permission: 'denied' as const, radios: false }));
     },
     async offer(room, onPeer, opts) {
-      const mine = ++latestOffer;
+      const mine = ++latestNativeOffer;
       const peers = new Map<string, ReturnType<typeof makeLink>>();
       const off = onNearby((e) => {
         if (!e.endpointId) return;
@@ -177,7 +181,7 @@ export function nativeNearbyTransport(): NearbyTransport | null {
         else if (e.type === 'disconnected') { peers.get(e.endpointId)?.closed(); peers.delete(e.endpointId); }
       });
       await n.host({ room, aliases: cleanAliases(room, opts?.aliases) });
-      return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); if (latestOffer === mine) void n.stop(); } };
+      return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); if (latestNativeOffer === mine) void n.stop(); } };
     },
     find(room, timeoutMs) {
       return new Promise((resolve) => {

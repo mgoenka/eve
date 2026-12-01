@@ -1,3 +1,4 @@
+/* generated from app-platform/ui-kit — edit there and re-sync. */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';

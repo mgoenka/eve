@@ -483,8 +483,10 @@ export class MemoryCreditStore implements CreditStore {
     const per = Math.ceil(cap / n);
     const counts = this.starterBudget.get(day) ?? Array.from({ length: n }, () => 0);
     this.starterBudget.set(day, counts);
-    const order = Array.from({ length: n }, (_, i) => i).sort(() => Math.random() - 0.5);
-    for (const i of order) {
+    // Random start, then the next shards in turn (as the Firestore store; a sort by Math.random() - 0.5 is biased).
+    const start = Math.floor(Math.random() * n);
+    for (let k = 0; k < n; k++) {
+      const i = (start + k) % n;
       if ((counts[i] ?? 0) < per) {
         counts[i] = (counts[i] ?? 0) + 1;
         return true;

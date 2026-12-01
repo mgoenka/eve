@@ -1,3 +1,4 @@
+/* generated from app-platform/ui-kit — edit there and re-sync. */
 /**
  * Mixed rooms (docs/nearby-play.md): a host whose room is ONLINE also offers it nearby, so phones with no internet
  * can still join. Each nearby phone talks the localRoom protocol to the host's device as it would to an offline

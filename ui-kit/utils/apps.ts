@@ -34,7 +34,7 @@ export const APPS: CatalogApp[] = [
   { id: 'bingo', name: 'Bingo', url: 'https://bingo.mohitgoenka.com/', play: 'com.mohitgoenka.bingo', playPending: true, kind: 'game', party: true, emoji: '🎱', blurb: 'Bingo with any theme' },
   { id: 'derby', name: 'Derby', url: 'https://derby.mohitgoenka.com/', play: 'com.mohitgoenka.derby', kind: 'game', party: true, emoji: '🐎', blurb: 'Horse race dice game' },
   { id: 'buzzer', name: 'Buzzer', url: 'https://buzzer.mohitgoenka.com/', play: 'com.mohitgoenka.buzzer', playPending: true, kind: 'game', party: true, emoji: '🔔', blurb: 'Quiz buzzers on every phone' },
-  { id: 'spinner', name: 'Spinner', url: 'https://spinner.mohitgoenka.com/', play: 'com.mohitgoenka.spinner', playPending: true, kind: 'tool', emoji: '🎰', blurb: 'Spin a wheel to decide' },
+  { id: 'spinner', name: 'Spinner', url: 'https://spinner.mohitgoenka.com/', play: 'com.mohitgoenka.spinner', playPending: true, kind: 'tool', emoji: '🌀', blurb: 'Spin a wheel to decide' },
   { id: 'catan', name: 'Settlers', url: 'https://settlers.mohitgoenka.com/', play: 'com.mohitgoenka.catan.twa', kind: 'tool', emoji: '🗺️', blurb: 'Balanced hex boards' },
   { id: 'scorer', name: 'Scorer', url: 'https://scorer.mohitgoenka.com/', kind: 'tool', emoji: '📊', blurb: 'Keep score for any game' },
   { id: 'recipe', name: 'Recipe', url: 'https://recipe.mohitgoenka.com/', play: 'com.mohitgoenka.recipe', kind: 'tool', emoji: '🍳', blurb: 'Recipes from any dish or fridge' },

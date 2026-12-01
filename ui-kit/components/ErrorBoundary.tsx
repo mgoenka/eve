@@ -4,7 +4,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import { HUB_LABEL, HUB_URL } from '../utils/constants';
 import { isNativeApp } from '../utils/native';
 import { isChunkLoadError, reloadOnceForNewVersion } from '../utils/lazyWithRetry';
-import { safeRemove } from '../utils/storage';
+import { clearSavedData } from '../utils/resetSavedData';
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
@@ -15,6 +15,7 @@ export interface ErrorBoundaryProps {
   /**
    * What "Reset saved data" clears. Default: all localStorage + sessionStorage of this origin
    * (each app has its own origin) and the service-worker caches. Pass key names / prefixes ending in '*' to limit it.
+   * Keys the kit's backup syncs are only reset on this device (the backup brings them back; other devices keep them).
    */
   resetKeys?: string[];
   /** Custom fallback. */
@@ -26,32 +27,6 @@ interface State {
   error: Error | null;
   /** "Reset saved data" is destructive: ask once before erasing. */
   confirmReset?: boolean;
-}
-
-async function clearSavedData(keys?: string[]) {
-  try {
-    if (keys && keys.length) {
-      for (const store of [window.localStorage, window.sessionStorage]) {
-        const all: string[] = [];
-        for (let i = 0; i < store.length; i++) {
-          const k = store.key(i);
-          if (k) all.push(k);
-        }
-        for (const k of all) {
-          if (keys.some((p) => (p.endsWith('*') ? k.startsWith(p.slice(0, -1)) : k === p))) safeRemove(k, store === window.localStorage ? 'local' : 'session');
-        }
-      }
-    } else {
-      try { window.localStorage.clear(); } catch { /* ignore */ }
-      try { window.sessionStorage.clear(); } catch { /* ignore */ }
-    }
-    if ('caches' in window) {
-      const names = await caches.keys();
-      await Promise.all(names.map((n) => caches.delete(n)));
-    }
-  } catch {
-    /* ignore */
-  }
 }
 
 /** Never a blank white screen: friendly fallback with Reload, "Reset saved data and reload" and back-to-hub. */

@@ -10,8 +10,9 @@ export interface UseBackedUpStateOptions<T> {
 /**
  * useState kept in localStorage under exactly `key` (no version suffix, unlike useLocalStorage), for keys the kit's
  * backup syncs (createKeyBackup / backupKeys). It re-reads the key whenever the backup brings a change from another
- * device (or another tab writes it), so the app's next save is made on the current copy, never an old one. With it,
- * the key's spec can say `live: true`.
+ * device (or another tab writes it), so the app's next save is made on the current copy, never an old one. Mark the
+ * key `live: true` in its backup spec: without it the kit assumes an old copy and merges the save with the synced
+ * change, which undoes a field the person set back to the value it had before that change.
  *
  *   const [triage, setTriage] = useBackedUpState('letter.triage.v1', {} as Triage);
  *

@@ -60,11 +60,14 @@ const clean = (s: DailyStreak | null | undefined): DailyStreak => {
 
 /**
  * The streak after playing on `day`: +1 when the last play was the day before, unchanged for a second play the same
- * day (or an older day: a tab left open since yesterday never resets it), else a new run of 1.
+ * day (or the day before: a tab left open since yesterday, or a flight west, never resets it), else a new run of 1.
+ * A last play two or more days ahead of `day` came from a clock set wrong (here or on a synced device): the run
+ * starts again from `day` instead of being stuck until that date.
  */
 export function recordDailyPlay(streak: DailyStreak | null | undefined, day: string): DailyStreak {
   const s = clean(streak);
   if (!DAY_RE.test(day)) return s;
+  if (s.last && s.last > shiftDayKey(day, 1)) return { last: day, count: 1, best: Math.max(s.best ?? 0, 1) };
   if (s.last && day <= s.last) return s;
   const count = s.last === shiftDayKey(day, -1) ? s.count + 1 : 1;
   return { last: day, count, best: Math.max(s.best ?? 0, count) };
@@ -76,10 +79,15 @@ export function currentStreak(streak: DailyStreak | null | undefined, today: str
   return s.last === today || s.last === shiftDayKey(today, -1) ? s.count : 0;
 }
 
-/** Two devices' streaks (backup merge): the later last day wins; the same day keeps the longer run. */
-export function mergeStreaks(a: DailyStreak | null | undefined, b: DailyStreak | null | undefined): DailyStreak {
-  const x = clean(a);
-  const y = clean(b);
+/**
+ * Two devices' streaks (backup merge): the later last day wins; the same day keeps the longer run. A last day more
+ * than a day after `today` (a device whose clock was set ahead) never wins over a real one.
+ */
+export function mergeStreaks(a: DailyStreak | null | undefined, b: DailyStreak | null | undefined, today: string = localDayKey()): DailyStreak {
+  const ahead = shiftDayKey(today, 1);
+  const real = (s: DailyStreak): DailyStreak => (DAY_RE.test(today) && s.last > ahead ? { last: '', count: 0, best: s.best ?? 0 } : s);
+  const x = real(clean(a));
+  const y = real(clean(b));
   const win = x.last > y.last ? x : y.last > x.last ? y : x.count >= y.count ? x : y;
   return { ...win, best: Math.max(x.best ?? 0, y.best ?? 0, win.count) };
 }

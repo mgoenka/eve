@@ -1,3 +1,4 @@
+/* generated from app-platform/ui-kit — edit there and re-sync. */
 import type { ScoreCardData } from './scoreCard';
 
 /**

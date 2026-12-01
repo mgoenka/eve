@@ -1,5 +1,5 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../utils/cx';
 import { formatUntil, msUntilNextDay } from '../utils/daily';
 
@@ -21,13 +21,16 @@ export function NextDailyCountdown({ label = 'Next daily in', ready, onReady, cl
   const [start] = useState(() => Date.now());
   const [left, setLeft] = useState(() => msUntilNextDay());
   const [done, setDone] = useState(false);
+  // The latest onReady (the effect runs once; an app's handler that closes over state must not go stale).
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
   useEffect(() => {
     const end = start + msUntilNextDay(new Date(start));
     const tick = () => {
       const ms = end - Date.now();
       if (ms <= 0) {
         setDone(true);
-        onReady?.();
+        readyRef.current?.();
         return true;
       }
       setLeft(ms);

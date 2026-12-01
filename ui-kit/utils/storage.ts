@@ -48,3 +48,20 @@ export function onStoredKeyChange(key: string, fn: (raw: string | null) => void)
   window.addEventListener('storage', h);
   return () => window.removeEventListener('storage', h);
 }
+
+/**
+ * Fired on window by ErrorBoundary's "Erase and reload" just before it removes this app's saved keys:
+ * `detail.keys` is the list of key names / prefixes ending in '*' (undefined: everything). The kit's backup listens:
+ * it stops syncing and forgets its own records for those keys on this device only, so the erase never reaches the
+ * person's other devices as deletions (the backup brings the data back on the next load instead).
+ */
+export const RESET_SAVED_DATA_EVENT = 'mg-reset-saved-data';
+export interface ResetSavedDataDetail {
+  keys?: string[];
+}
+
+/** `key` is one of `patterns` (exact names, or prefixes ending in '*'); no patterns = every key. */
+export function matchesKeyPattern(key: string, patterns?: readonly string[]): boolean {
+  if (!patterns || !patterns.length) return true;
+  return patterns.some((p) => (p.endsWith('*') ? key.startsWith(p.slice(0, -1)) : key === p));
+}
