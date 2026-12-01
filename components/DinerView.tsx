@@ -55,6 +55,7 @@ import {
   refreshImageLimit,
 } from '../services/eveService';
 import type { ImageLimit } from '../services/eveService';
+import { itineraryText } from '../lib/itinerary';
 import {
   loadEvenings,
   RECENT_EVENINGS_KEY,
@@ -2003,7 +2004,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     // Web Share sheet where available, otherwise copy (the kit shows a "Link copied" toast).
     const result = await shareOrCopy({
       title: planTitle || 'My evening on Eve',
-      text: planTitle ? `${planTitle} — planned by Eve` : 'Planned by Eve',
+      // The plan itself, so a group chat can read the evening without opening the link.
+      text: itineraryText({ title: planTitle, city, when: whenISO ? formatDate(whenISO) : '', stops }),
       url,
     });
     if (result === 'copied') {
