@@ -8,6 +8,8 @@ export interface MgSwOptions {
   exclude?: RegExp[];
   /** Extra URLs to precache. */
   extra?: string[];
+  /** Built files larger than this (bytes) are cached on first use instead of precached; the first paint's files always are. Default 100 KB. */
+  lazyMaxBytes?: number;
 }
 export interface MgKitOptions {
   /** false disables sw.js generation. */
