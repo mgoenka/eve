@@ -1125,7 +1125,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       }));
       setStops(initialStops);
       setPhase('ready');
-      trackPulse('use');
+      trackPulse('use', 'evening');
 
       // Story (parallel with images)
       loadStory({
@@ -1823,7 +1823,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           };
         });
         setStops(newStops);
-        trackPulse('use');
+        trackPulse('use', 'tweak');
         // The old narration and send-off describe the old evening: drop them until the new ones arrive.
         setNarrationAudio(null);
         setNarrationText('');
