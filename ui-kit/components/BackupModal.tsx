@@ -73,6 +73,37 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
   useEffect(() => {
     if (link && left === 0) setLink(null);
   }, [link, left]);
+  const linkedToast = useRef(() => {});
+  linkedToast.current = () => success(`Linked! Your ${noun} now sync with the other device.`);
+  // A code works once: when the other device used it, take it down here (it stayed until reload) and pull what that
+  // device backs up. Asks every 5 s while the screen is open and visible; stops on a server without /link/status.
+  useEffect(() => {
+    if (!open || !link || typeof backup.linkCodeWaiting !== 'function') return;
+    let stopped = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      if (stopped) return;
+      if (typeof document !== 'undefined' && document.hidden) { t = setTimeout(check, 5000); return; }
+      const waiting = await backup.linkCodeWaiting(link.code);
+      if (stopped) return;
+      if (waiting === false && Date.now() < link.expiresAt - 1000) {
+        setLink(null);
+        linkedToast.current();
+        backup.scheduleSync(4000);
+        return;
+      }
+      if (waiting === null) return;
+      t = setTimeout(check, 5000);
+    };
+    t = setTimeout(check, 5000);
+    const onShow = () => { if (typeof document !== 'undefined' && !document.hidden) { clearTimeout(t); void check(); } };
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      stopped = true;
+      clearTimeout(t);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [open, link, backup]);
 
   const make = async () => {
     setMaking(true);

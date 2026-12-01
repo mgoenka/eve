@@ -151,6 +151,7 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
         <button
           type="button"
           aria-label={joinUrl ? 'Copy join link' : 'Copy room code'}
+          title={joinUrl ? 'Copy join link' : 'Copy room code'}
           onClick={() => void copyToClipboard(joinUrl ?? code, joinUrl ? 'Join link copied' : 'Room code copied')}
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-mg-gold/15"
         >
@@ -161,6 +162,7 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
         <button
           type="button"
           aria-label="Show QR code to join"
+          title="Show QR code to join"
           onClick={() => (onQr ? onQr() : setQrOpen(true))}
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-mg-gold/15"
         >

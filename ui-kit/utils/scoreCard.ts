@@ -115,7 +115,13 @@ function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 function formatScore(score: number | string, suffix: string | undefined, progress: number): string {
   if (typeof score === 'string') return score;
   const v = Math.round(score * easeOut(progress));
-  return v.toLocaleString() + (suffix ? ' ' + suffix : '');
+  return v.toLocaleString() + (suffix ? ' ' + scoreUnit(suffix, v) : '');
+}
+
+/** "1 pt", "2 pts": the singular of the common score units when the value is ±1 (cards said "1 pts"). */
+const SINGULAR: Record<string, string> = { pts: 'pt', points: 'point', wins: 'win', rounds: 'round', games: 'game', words: 'word', clues: 'clue', stars: 'star', hands: 'hand', tricks: 'trick' };
+export function scoreUnit(suffix: string, value: number): string {
+  return Math.abs(value) === 1 ? (SINGULAR[suffix] ?? SINGULAR[suffix.toLowerCase()] ?? suffix) : suffix;
 }
 
 function drawQr(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number) {

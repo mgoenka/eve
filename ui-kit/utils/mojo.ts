@@ -110,5 +110,5 @@ export const MOJO_RULE_LINE = 'Mojo (Ɱ) is play money for the game: it has no 
 
 /** A rules-overlay section for games that use Mojo. */
 export function mojoRuleSection(): { title: string; icon: string; rules: string[] } {
-  return { title: 'Mojo (Ɱ)', icon: '🪙', rules: [MOJO_RULE_LINE] };
+  return { title: 'Mojo (Ɱ)', icon: 'Ɱ', rules: [MOJO_RULE_LINE] };
 }

@@ -46,6 +46,21 @@ export async function copyToClipboard(text: string, toastMessage: string | false
 }
 
 /**
+ * What the copy fallback puts on the clipboard: the text and the link (one line each, the way a phone's share sheet
+ * sends both), the link alone when there is no text, the text alone when it already carries the link, else the text
+ * and title. It used to copy only the link when one was given, so a desktop "Share result" lost the result itself.
+ */
+export function shareFallbackText(payload: ShareData, data: ShareData = payload): string {
+  const text = payload.text?.trim();
+  if (payload.url) {
+    if (!text) return payload.url;
+    if (text.includes(payload.url) || (data.url && text.includes(data.url))) return text;
+    return `${text}\n${payload.url}`;
+  }
+  return [payload.text, data.title].filter(Boolean).join(' ');
+}
+
+/**
  * Web Share sheet on phones; falls back to copying the link (or text) with a "Link copied" toast.
  * Returns what happened so callers can react.
  */
@@ -63,8 +78,9 @@ export async function shareOrCopy(data: ShareData, opts: { copiedMessage?: strin
     if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
     /* otherwise fall back to copy */
   }
-  const text = payload.url ?? [payload.text, data.title].filter(Boolean).join(' ');
+  const text = shareFallbackText(payload, data);
   if (!text) return 'failed';
-  const ok = await copyToClipboard(text, opts.copiedMessage ?? (data.url ? 'Link copied' : 'Copied to clipboard'));
+  const linkOnly = !!payload.url && text === payload.url;
+  const ok = await copyToClipboard(text, opts.copiedMessage ?? (linkOnly ? 'Link copied' : 'Copied to clipboard'));
   return ok ? 'copied' : 'failed';
 }

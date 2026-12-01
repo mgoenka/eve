@@ -23,8 +23,8 @@ const variants = {
 } as const;
 
 const sizes = {
-  sm: 'h-9 w-9 rounded-mg before:absolute before:-inset-1 before:content-[""]',
-  md: 'h-10 w-10 rounded-mg before:absolute before:-inset-0.5 before:content-[""]',
+  sm: 'h-9 w-9 rounded-mg before:absolute before:-inset-1.5 before:content-[""]',
+  md: 'h-10 w-10 rounded-mg before:absolute before:-inset-1 before:content-[""]',
   lg: 'h-12 w-12 rounded-mg-lg',
 } as const;
 

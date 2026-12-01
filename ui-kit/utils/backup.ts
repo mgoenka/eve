@@ -160,6 +160,11 @@ export interface Backup {
   createLinkCode(): Promise<{ code: string; expiresAt: number }>;
   /** true linked, null wrong / expired code. Throws on network trouble. */
   redeemLinkCode(code: string): Promise<boolean | null>;
+  /**
+   * For the device showing a code it made: true still waiting, false used (or expired), null unknown (offline, or a
+   * server from before /link/status). BackupModal takes the code down once the other device used it.
+   */
+  linkCodeWaiting(code: string): Promise<boolean | null>;
   /** Check the other apps' shared backup now (start() does it, and again when the app comes back). */
   syncFamily(): Promise<void>;
   /** Start syncing (idempotent). */
@@ -833,6 +838,15 @@ export function createBackup(opts: BackupOptions): Backup {
     }
   }
 
+  async function linkCodeWaiting(code: string): Promise<boolean | null> {
+    try {
+      const { waiting } = await fetchJson<{ waiting: boolean }>(`${endpoint}/link/status`, { method: 'POST', headers: { [keyHeader]: getKey() }, body: { code }, timeoutMs: 8000 });
+      return typeof waiting === 'boolean' ? waiting : null;
+    } catch {
+      return null;
+    }
+  }
+
   // ---------- backup family (docs/backup-family.md) ----------
   const family = cloud && opts.family !== false && hasWindow;
   let transport: FamilyTransport | null = null;
@@ -1032,6 +1046,7 @@ export function createBackup(opts: BackupOptions): Backup {
     setEnabled,
     createLinkCode,
     redeemLinkCode,
+    linkCodeWaiting,
     start,
     syncFamily: () => familyStep(true),
     exportFile,

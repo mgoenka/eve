@@ -34,7 +34,7 @@ export const buttonVariants: Record<ButtonVariant, string> = {
 
 export const buttonSizes: Record<ButtonSize, string> = {
   // sm: visual 36px; ::before extends the hit area to 44px.
-  sm: 'h-9 px-3 text-sm rounded-mg before:absolute before:-inset-x-0 before:-inset-y-1 before:content-[""]',
+  sm: 'h-9 px-3 text-sm rounded-mg before:absolute before:-inset-x-0 before:-inset-y-1.5 before:content-[""]',
   md: 'min-h-11 px-4 py-2.5 text-sm md:text-base rounded-mg',
   lg: 'min-h-13 px-6 py-3 text-base md:text-lg rounded-mg-lg',
 };

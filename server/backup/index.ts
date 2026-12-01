@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION 9e2d56c 2026-12-01T11:04:49Z
+// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION 35cb50d 2026-12-01T21:17:40Z
 /**
  * Backup / sync server: a private-key record store (Firestore, or memory for local runs and tests) and an Express
  * router with rate limits, size caps and one-use link codes. The client is ui-kit/utils/backup.ts; the wire format
@@ -33,6 +33,12 @@ export interface BackupStore {
   sync(spaceId: string, incoming: SyncRecord[], since: number): Promise<SyncResponse>;
   createLink(key: string): Promise<{ code: string; expiresAt: number }>;
   redeemLink(code: string): Promise<string | null>;
+  /**
+   * Is this code still waiting to be used? true only for an unexpired, unused code made with this key; false when it
+   * was used, expired or isn't the caller's (so it tells nothing to anyone without the key). Lets the device that
+   * showed the code take it down once the other device linked.
+   */
+  linkWaiting?(key: string, code: string): Promise<boolean>;
   /** Delete every record of a space (account deletion). Returns how many were deleted. */
   erase(spaceId: string): Promise<number>;
 }
@@ -167,6 +173,10 @@ export function createMemoryStore(): BackupStore {
       links.delete(code);
       return hit && hit.expiresAt > Date.now() ? hit.key : null;
     },
+    async linkWaiting(key, code) {
+      const hit = links.get(code);
+      return !!hit && hit.key === key && hit.expiresAt > Date.now();
+    },
   };
 }
 
@@ -262,6 +272,11 @@ export function createFirestoreStore(names: StoreNames, projectId?: string): Bac
         const expiresAt = snap.get("expiresAt") as number;
         return expiresAt > Date.now() ? (snap.get("key") as string) : null;
       });
+    },
+    async linkWaiting(key, code) {
+      const fs = await db();
+      const snap = await fs.collection(names.links).doc(codeIdOf(names, code)).get();
+      return snap.exists && snap.get("key") === key && (snap.get("expiresAt") as number) > Date.now();
     },
   };
 }
@@ -508,6 +523,25 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
       res.json(await store.createLink(key));
     } catch (err) {
       unavailable(res, "link create", err);
+    }
+  });
+
+  // The device showing a code asks every few seconds whether it was used (only with its own key: no code oracle).
+  r.post("/link/status", limit(syncPerMinute), async (req, res) => {
+    const key = keyOf(req);
+    const code = normalizeLinkCode(String(req.body?.code ?? ""));
+    if (!key || !code) {
+      res.status(400).json({ error: "invalid" });
+      return;
+    }
+    if (!store.linkWaiting) {
+      res.status(404).json({ error: "not_supported" });
+      return;
+    }
+    try {
+      res.json({ waiting: await store.linkWaiting(key, code) });
+    } catch (err) {
+      unavailable(res, "link status", err);
     }
   });
 
