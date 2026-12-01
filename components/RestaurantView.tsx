@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Wand2, RotateCcw, Download, Copy, Check, ChefHat, Send, Lightbulb, Loader2, TrendingUp, Link as LinkIcon } from 'lucide-react';
+import { Sparkles, Wand2, RotateCcw, ChefHat, Lightbulb, Loader2, TrendingUp, Link as LinkIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, DownloadIcon, SendIcon } from '../ui-kit/components/icons';
 import { CUISINES, DEMO_RESTAURANTS } from '../constants';
 import type { Cuisine, ContentPack, RestaurantBrand } from '../types';
 import { generateContentPack, postSpecial, restaurantMetrics, synthesize, suggestSpecial } from '../services/eveService';
@@ -705,7 +706,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                       : 'bg-eve-rose/15 text-eve-rose border-eve-rose/40 hover:bg-eve-rose/25'
                   }`}
                 >
-                  {posted ? <Check size={14} /> : <Send size={14} />}
+                  {posted ? <CheckIcon size={14} /> : <SendIcon size={14} />}
                   {posted ? (postedTest ? 'Test mode: not published' : 'Featured on Eve this evening') : 'Publish to Eve diners'}
                 </button>
               )}
@@ -769,9 +770,9 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                     {igPublishing ? (
                       <Loader2 size={10} className="animate-spin" />
                     ) : copied === 'ig_published' ? (
-                      <Check size={10} />
+                      <CheckIcon size={10} />
                     ) : copied === 'ig_share' ? (
-                      <Check size={10} />
+                      <CheckIcon size={10} />
                     ) : (
                       <InstagramGlyph size={10} />
                     )}
@@ -798,7 +799,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                       title="Download the picture"
                       className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                     >
-                      <Download size={10} aria-hidden="true" />
+                      <DownloadIcon size={10} />
                     </button>
                   )}
                   <button
@@ -807,7 +808,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                     title="Copy the caption and hashtags"
                     className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                   >
-                    {copied === 'ig' ? <Check size={10} /> : <Copy size={10} />}
+                    {copied === 'ig' ? <CheckIcon size={10} /> : <CopyIcon size={10} />}
                   </button>
                 </div>
               </header>
@@ -853,7 +854,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   onClick={() => copyToClipboard('reel', pack.reel.fullVoiceoverScript)}
                   className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                 >
-                  {copied === 'reel' ? <Check size={10} /> : <Copy size={10} />} script
+                  {copied === 'reel' ? <CheckIcon size={10} /> : <CopyIcon size={10} />} script
                 </button>
                 </div>
               </header>
@@ -913,7 +914,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   }
                   className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                 >
-                  <Download size={10} /> txt
+                  <DownloadIcon size={10} /> txt
                 </button>
                 </div>
               </header>
@@ -961,7 +962,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   }
                   className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                 >
-                  {copied === 'email' ? <Check size={10} /> : <Copy size={10} />} all
+                  {copied === 'email' ? <CheckIcon size={10} /> : <CopyIcon size={10} />} all
                 </button>
                 </div>
               </header>

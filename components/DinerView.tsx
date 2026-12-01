@@ -2,11 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles,
   Wand2,
-  RotateCcw,
-  Play,
-  Pause,
-  VolumeX,
-  Volume2,
   Store,
   ArrowUpRight,
   ArrowDownRight,
@@ -14,21 +9,11 @@ import {
   Leaf,
   Coins,
   Footprints,
-  Shuffle,
   MapPin,
   Loader2,
-  Send,
-  Share2,
-  Check,
   Wind,
   Heart,
-  Mic,
   MicOff,
-  ChevronDown,
-  Pencil,
-  History,
-  X,
-  CalendarPlus,
 } from 'lucide-react';
 import {
   LOADING_MESSAGES,
@@ -76,6 +61,7 @@ import { StopCard } from './StopCard';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, TERMS_URL, isNativeApp, shareOrCopy, speculativeAiAllowed, trackPulse, useToast } from '../ui-kit';
+import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
   onSwitchToRestaurant: () => void;
@@ -2111,8 +2097,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 title="Turn on mic + sound and start talking with Eve"
                 aria-label="Activate Eve"
               >
-                <Mic size={14} />
-                <Volume2 size={14} />
+                <MicIcon size={14} />
+                <VolumeOnIcon size={14} />
               </button>
             ) : (
               <button
@@ -2121,7 +2107,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 title="Mute Eve and turn off mic"
                 aria-label="Deactivate Eve"
               >
-                <Volume2 size={18} className="text-eve-gold" />
+                <VolumeOnIcon size={18} className="text-eve-gold" />
               </button>
             )}
             <IconButton
@@ -2209,7 +2195,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                         : 'Tap to unmute yourself'
                 }
               >
-                {voiceListening ? <Mic size={18} /> : <MicOff size={18} />}
+                {voiceListening ? <MicIcon size={18} /> : <MicOff size={18} />}
                 {!conversationActive
                   ? 'Tell Eve'
                   : eveSpeakingRef.current || eveSpeaking
@@ -2223,7 +2209,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               onClick={surpriseMe}
               className="group inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-bold text-base transition-all border outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink hover:scale-[1.02] active:scale-[0.98] bg-eve-ink-soft text-eve-gold border-eve-gold/25 hover:bg-mg-surface-2 hover:border-eve-gold/45 shadow-lg shadow-eve-gold/10"
             >
-              <Shuffle size={18} />
+              <ShuffleIcon size={18} />
               Surprise me
             </button>
           </div>
@@ -2269,7 +2255,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           {recentEvenings.length > 0 && (
             <section aria-labelledby="recent-evenings" className="max-w-2xl mx-auto mb-7">
               <h2 id="recent-evenings" className="text-center text-[12px] tracking-wide text-eve-gold/80 mb-2 italic font-serif inline-flex w-full items-center justify-center gap-1.5">
-                <History size={12} aria-hidden="true" />
+                <HistoryIcon size={12} />
                 Your recent evenings
               </h2>
               <ul className="flex flex-wrap justify-center gap-2">
@@ -2291,7 +2277,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                       aria-label={`Remove "${e.title}" from recent evenings`}
                       title="Remove"
                     >
-                      <X size={13} />
+                      <DeleteIcon size={13} />
                     </button>
                   </li>
                 ))}
@@ -2305,7 +2291,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               aria-expanded={formExpanded}
               className="inline-flex items-center gap-1.5 text-[12px] tracking-wider text-eve-cream/50 hover:text-eve-cream italic font-serif transition-colors"
             >
-              <ChevronDown size={11} className={`transition-transform ${formExpanded ? 'rotate-180' : ''}`} />
+              <ChevronDownIcon size={11} className={`transition-transform ${formExpanded ? 'rotate-180' : ''}`} />
               {formExpanded ? 'Hide details, just talk to Eve' : 'Show all the details'}
             </button>
           </div>
@@ -2534,14 +2520,15 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 {!voiceUnsupported && (
                   <button
                     onClick={toggleVoiceListening}
+                    aria-label={voiceListening ? 'Stop' : 'Speak'}
+                    title={voiceListening ? 'Stop' : 'Speak'}
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
                       voiceListening
                         ? 'bg-eve-rose/20 text-eve-rose border border-eve-rose/50'
                         : 'bg-white/[0.04] text-eve-cream/70 border border-white/10 hover:border-eve-rose/40'
                     }`}
                   >
-                    {voiceListening ? <MicOff size={11} /> : <Mic size={11} />}
-                    {voiceListening ? 'Stop' : 'Speak'}
+                    {voiceListening ? <StopIcon size={12} /> : <MicIcon size={12} />}
                   </button>
                 )}
               </div>
@@ -2574,10 +2561,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 {city.trim() && (
                   <button
                     onClick={() => buildPlan()}
+                    aria-label="Try again"
+                    title="Try again"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-400/40 text-red-100 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
                   >
-                    <RotateCcw size={12} />
-                    Try again
+                    <RetryIcon size={14} />
                   </button>
                 )}
               </div>
@@ -2652,7 +2640,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               aria-label={shareCopied ? 'Plan copied' : 'Share plan'}
               title={shareCopied ? 'Copied!' : 'Share this evening'}
             >
-              {shareCopied ? <Check size={18} className="text-emerald-400" /> : <Share2 size={18} className="text-eve-cream/70" />}
+              {shareCopied ? <CheckIcon size={18} className="text-emerald-400" /> : <ShareIcon size={18} className="text-eve-cream/70" />}
             </IconButton>
           )}
           <IconButton
@@ -2660,7 +2648,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             aria-label="Edit plan"
             title="Edit plan"
           >
-            <Pencil size={18} className="text-eve-cream/70" />
+            <EditIcon size={18} className="text-eve-cream/70" />
           </IconButton>
           {muted ? (
             <button
@@ -2678,7 +2666,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               title="Turn on Eve's voice"
               aria-label="Activate Eve"
             >
-              <Mic size={14} />
+              <MicIcon size={14} />
             </button>
           ) : (
             <button
@@ -2687,7 +2675,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               title="Mute Eve"
               aria-label="Mute Eve"
             >
-              <Volume2 size={18} className="text-eve-gold" />
+              <VolumeOnIcon size={18} className="text-eve-gold" />
             </button>
           )}
           </>
@@ -2726,10 +2714,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               <button
                 type="button"
                 onClick={() => void addToCalendar()}
+                aria-label="Add to calendar"
+                title="Add to calendar"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors"
               >
-                <CalendarPlus size={11} />
-                Add to calendar
+                <CalendarPlusIcon size={14} />
               </button>
             </div>
           )}
@@ -2923,7 +2912,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full font-serif italic font-bold text-lg text-eve-ink bg-gradient-to-r from-amber-200 via-eve-gold to-eve-rose hover:from-amber-100 hover:via-yellow-300 hover:to-rose-300 transition-all shadow-[0_0_44px_rgba(245,216,150,0.40)] hover:shadow-[0_0_60px_rgba(232,163,158,0.55)] disabled:opacity-50"
                 title={muted ? 'Unmute Eve to hear her walk you through' : ''}
               >
-                <Play size={18} />
+                <PlayIcon size={18} />
                 Walk me through this evening
               </button>
             ) : (
@@ -2931,7 +2920,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 onClick={stopWalkthrough}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-medium text-sm bg-white/10 hover:bg-white/15 border border-white/15 text-eve-cream transition-all"
               >
-                <Pause size={14} />
+                <PauseIcon size={14} />
                 Stop the walkthrough
               </button>
             )}
@@ -3028,9 +3017,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               <button
                 onClick={togglePlay}
                 aria-label={playing ? 'Pause narration' : 'Play narration'}
+                title={playing ? 'Pause' : 'Play'}
                 className="flex-shrink-0 w-12 h-12 rounded-full bg-eve-gold text-eve-ink hover:bg-amber-200 transition-all flex items-center justify-center animate-glow-pulse"
               >
-                {playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
+                {playing ? <PauseIcon size={18} /> : <PlayIcon size={18} className="ml-0.5" />}
               </button>
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-eve-gold/80 mb-0.5 italic font-serif">
@@ -3091,10 +3081,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             <button
               onClick={sendChat}
               aria-label="Send to Eve"
+              title="Send"
               disabled={!chatInput.trim() || refining}
               className="w-12 h-12 rounded-full bg-eve-gold text-eve-ink hover:bg-amber-200 disabled:opacity-30 transition-all flex items-center justify-center"
             >
-              {refining ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+              {refining ? <Loader2 size={16} className="animate-spin" /> : <SendIcon size={16} />}
             </button>
           </div>
         </div>

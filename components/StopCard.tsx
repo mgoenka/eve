@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Clock, Footprints, Sparkles, ExternalLink, BookOpen, RotateCcw, ImageIcon } from 'lucide-react';
+import { MapPin, Clock, Footprints, Sparkles, BookOpen } from 'lucide-react';
 import type { ExperienceStop, StopKind } from '../types';
 import { STOP_KINDS } from '../constants';
 import { buildReservationLinks } from '../lib/reservations';
-import { ReportContentButton, openCreditsSheet, speculativeAiAllowed, useCredits } from '../ui-kit';
+import { ExternalLinkIcon, ImageIcon, ReportContentButton, RetryIcon, openCreditsSheet, speculativeAiAllowed, useCredits } from '../ui-kit';
 import { checkReservations } from '../services/eveService';
 
 interface Props {
@@ -190,7 +190,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
                 onClick={onRetryImage}
                 className="mt-1 inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-eve-ink/70 hover:bg-eve-ink/90 border border-eve-gold/40 text-eve-gold text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
               >
-                <RotateCcw size={12} />
+                <RetryIcon size={12} />
                 Repaint
               </button>
             )}
@@ -294,7 +294,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
           >
             <MapPin size={10} />
             Maps
-            <ExternalLink size={9} />
+            <ExternalLinkIcon size={9} />
           </a>
         </div>
 
@@ -318,7 +318,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-ink-soft hover:bg-mg-surface-2 border border-eve-gold/25 hover:border-eve-gold/45 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
                 >
                   {link.label}
-                  <ExternalLink size={9} />
+                  <ExternalLinkIcon size={9} />
                 </a>
               ))}
             </div>

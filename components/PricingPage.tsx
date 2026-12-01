@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Sparkles, Loader2 } from 'lucide-react';
+import { Check, Sparkles, Loader2 } from 'lucide-react';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, isNativeApp } from '../ui-kit';
+import { AppFooter, AppHeader, BackIcon, isNativeApp } from '../ui-kit';
 
 const RESTAURANT_FEATURES = [
   'Daily AI content pack — Instagram, Reel, menu card, email, SMS',
@@ -85,7 +85,7 @@ export function PricingPage({ onBack }: Props) {
             aria-label="Back"
             title="Back"
           >
-            <ArrowLeft size={18} aria-hidden="true" />
+            <BackIcon size={18} />
           </button>
           </>
         }

@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
-import { Sparkles, ArrowRight, MapPin, Utensils, BadgeDollarSign } from 'lucide-react';
+import { MapPin, Utensils, BadgeDollarSign } from 'lucide-react';
 import { EveLogo } from './EveLogo';
 import type { CityContent } from '../data/cities';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppHeader, COPYRIGHT, PRIVACY_URL, TERMS_URL, isNativeApp } from '../ui-kit';
+import { AppHeader, ArrowRightIcon, COPYRIGHT, PRIVACY_URL, SparklesIcon, TERMS_URL, isNativeApp } from '../ui-kit';
 
 interface Props {
   city: CityContent;
@@ -64,9 +64,9 @@ export function CityLanding({ city, onPlanInCity }: Props) {
               onClick={onPlanInCity}
               className="group inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-bold text-base bg-eve-ink-soft text-eve-gold border border-eve-gold/25 hover:bg-mg-surface-2 hover:border-eve-gold/45 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-eve-gold/15 outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink"
             >
-              <Sparkles size={18} />
+              <SparklesIcon size={18} />
               Plan a {city.shortName} evening
-              <ArrowRight size={16} />
+              <ArrowRightIcon size={16} />
             </button>
           </div>
         </div>
@@ -116,9 +116,9 @@ export function CityLanding({ city, onPlanInCity }: Props) {
               onClick={onPlanInCity}
               className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-bold text-base bg-eve-ink-soft text-eve-gold border border-eve-gold/25 hover:bg-mg-surface-2 hover:border-eve-gold/45 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-eve-gold/15"
             >
-              <Sparkles size={18} />
+              <SparklesIcon size={18} />
               Start planning
-              <ArrowRight size={16} />
+              <ArrowRightIcon size={16} />
             </button>
           </div>
         </section>

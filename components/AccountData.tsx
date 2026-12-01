@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Trash2, Check } from 'lucide-react';
-import { AppHeader, Button, FetchError, LocalAiSetting, Modal, fetchJson, useConfirm } from '../ui-kit';
+import { Check } from 'lucide-react';
+import { AppHeader, Button, DeleteIcon, FetchError, LocalAiSetting, Modal, fetchJson, useConfirm } from '../ui-kit';
 import { EveLogo } from './EveLogo';
 import { useOpenRules } from './RulesContext';
 import { backup } from '../lib/backup';
@@ -117,7 +117,7 @@ export function AccountDataSection({ compact = false, onDeleted }: { compact?: b
         fullWidth
         loading={deleting}
         loadingText="Deleting"
-        leftIcon={<Trash2 size={16} aria-hidden="true" />}
+        leftIcon={<DeleteIcon size={16} />}
         onClick={() => void run()}
       >
         Delete my account and data
