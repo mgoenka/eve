@@ -290,7 +290,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
             href={mapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
+            className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
           >
             <MapPin size={10} />
             Maps
@@ -315,7 +315,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
                   href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-ink-soft hover:bg-mg-surface-2 border border-eve-gold/25 hover:border-eve-gold/45 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
+                  className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-ink-soft hover:bg-mg-surface-2 border border-eve-gold/25 hover:border-eve-gold/45 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
                 >
                   {link.label}
                   <ExternalLinkIcon size={9} />

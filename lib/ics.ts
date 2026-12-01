@@ -56,18 +56,16 @@ const floating = (y: number, m: number, d: number, minutes: number) => {
 const utc = (d: Date) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 
 /**
- * The calendar file for an evening on `dateISO` (YYYY-MM-DD). A stop whose time is earlier than the one before
- * it is after midnight, so it lands on the next day. Stops whose time can't be read follow the previous stop.
+ * Each stop's start and end in minutes after midnight of the evening's date. A stop whose time is earlier than the
+ * one before it is after midnight (+1440); a stop whose time can't be read follows the previous one (the first
+ * starts at 7:30 PM). At least 15 minutes each.
  */
-export function eveningIcs(opts: { title: string; city: string; dateISO: string; stops: IcsStop[]; now?: Date }): string {
-  const [y, m, d] = opts.dateISO.split('-').map(Number);
-  const now = opts.now ?? new Date();
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mohit Goenka//Eve//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+export function stopSpans(stops: { approxArrival?: string; durationMinutes?: number }[]): { start: number; end: number }[] {
   let dayOffset = 0;
   let prevStart: number | null = null;
   let prevEnd: number | null = null;
-  opts.stops.forEach((s, i) => {
-    let start = parseClock(s.approxArrival);
+  return stops.map((s) => {
+    let start = parseClock(s.approxArrival ?? '');
     if (start === null) start = prevEnd ?? 19 * 60 + 30;
     else {
       start += dayOffset * 1440;
@@ -76,9 +74,25 @@ export function eveningIcs(opts: { title: string; city: string; dateISO: string;
         start += 1440;
       }
     }
-    const len = Math.max(15, Math.round(s.durationMinutes || 60));
+    const end = start + Math.max(15, Math.round(s.durationMinutes || 60));
     prevStart = start;
-    prevEnd = start + len;
+    prevEnd = end;
+    return { start, end };
+  });
+}
+
+/**
+ * The calendar file for an evening on `dateISO` (YYYY-MM-DD). A stop whose time is earlier than the one before
+ * it is after midnight, so it lands on the next day. Stops whose time can't be read follow the previous stop.
+ */
+export function eveningIcs(opts: { title: string; city: string; dateISO: string; stops: IcsStop[]; now?: Date }): string {
+  const [y, m, d] = opts.dateISO.split('-').map(Number);
+  const now = opts.now ?? new Date();
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mohit Goenka//Eve//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  const spans = stopSpans(opts.stops);
+  opts.stops.forEach((s, i) => {
+    const { start, end } = spans[i]!;
+    const len = end - start;
     const label = KIND_LABEL[s.kind] ?? 'Stop';
     const desc = [s.oneLineVibe, s.signatureItem ? `Order: ${s.signatureItem}` : '', `Stop ${i + 1} of ${opts.stops.length} in ${opts.title}, planned with Eve.`].filter(Boolean).join('\n');
     lines.push(

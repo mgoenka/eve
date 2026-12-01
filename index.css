@@ -25,3 +25,17 @@
   position: relative;
   z-index: 1;
 }
+
+/* A tap area of at least 44×44 px around a small control without changing how it looks (the element must be
+   positioned: add `relative`, or it already is `absolute`). Touch screens only. */
+@media (pointer: coarse) {
+  .hit-44::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}

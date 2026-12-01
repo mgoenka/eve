@@ -57,10 +57,11 @@ import type { DinerSnapshot } from '../services/dinerSnapshot';
 import { getPicture, pictureKey, putPicture } from '../services/stopPictures';
 import { isEcho } from '../lib/evePrompts';
 import { eveningIcs } from '../lib/ics';
+import { eveningNow, minutesText } from '../lib/tonight';
 import { StopCard } from './StopCard';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, TERMS_URL, isNativeApp, shareOrCopy, speculativeAiAllowed, trackPulse, useToast } from '../ui-kit';
+import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
 import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
@@ -1987,18 +1988,35 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       startTime,
       durationHours,
     }, { title: planTitle, stops });
-    // Web Share sheet where available, otherwise copy (the kit shows a "Link copied" toast).
-    const result = await shareOrCopy({
-      title: planTitle || 'My evening on Eve',
-      // The plan itself, so a group chat can read the evening without opening the link.
-      text: itineraryText({ title: planTitle, city, when: whenISO ? shareWhen(whenISO, formatDate(whenISO)) : '', stops }),
-      url,
-    });
+    // The plan itself, so a group chat can read the evening without opening the link.
+    const text = itineraryText({ title: planTitle, city, when: whenISO ? shareWhen(whenISO, formatDate(whenISO)) : '', stops });
+    // Web Share sheet where available. Without one (desktop browsers) copy the plan and the link together: the
+    // kit's fallback copies only the link, and a pasted link alone tells the group chat nothing.
+    const result =
+      typeof navigator.share === 'function'
+        ? await shareOrCopy({ title: planTitle || 'My evening on Eve', text, url })
+        : (await copyToClipboard(`${tagShareText(text)}\n${tagShareUrl(url)}`, 'Plan and link copied'))
+          ? 'copied'
+          : 'failed';
     if (result === 'copied') {
       setShareCopied(true);
       setTimeout(() => setShareCopied(false), 2400);
     }
   }, [city, vibe, party, dietary, budgetPerPerson, cuisinePref, whenISO, startTime, durationHours, planTitle, stops]);
+
+  // "Now" on the evening itself (device clock): updated every minute while a plan is on screen.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (phase !== 'ready' || stops.length === 0) return;
+    const t = setInterval(() => setClock(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, [phase, stops.length]);
+  const now = useMemo(
+    () => (phase === 'ready' ? eveningNow(/^\d{4}-\d{2}-\d{2}$/.test(whenISO || '') ? whenISO : todayISO(), stops, new Date(clock)) : null),
+    [phase, whenISO, stops, clock],
+  );
+  const goToStop = (i: number) =>
+    document.getElementById(`stop-${i}`)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 
   // "Add to calendar": an .ics with one event per stop at its arrival time, on the plan's date (today when it has none).
   const addToCalendar = useCallback(async () => {
@@ -2289,7 +2307,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             <button
               onClick={() => setFormExpanded((v) => !v)}
               aria-expanded={formExpanded}
-              className="inline-flex items-center gap-1.5 text-[12px] tracking-wider text-eve-cream/50 hover:text-eve-cream italic font-serif transition-colors"
+              className="hit-44 relative inline-flex items-center gap-1.5 text-[12px] tracking-wider text-eve-cream/50 hover:text-eve-cream italic font-serif transition-colors"
             >
               <ChevronDownIcon size={11} className={`transition-transform ${formExpanded ? 'rotate-180' : ''}`} />
               {formExpanded ? 'Hide details, just talk to Eve' : 'Show all the details'}
@@ -2359,7 +2377,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     disabled={locating}
                     title="Use my location"
                     aria-label="Use my location"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-xl bg-eve-gold/15 hover:bg-eve-gold/25 text-eve-gold disabled:opacity-50 transition-colors"
+                    className="hit-44 absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-xl bg-eve-gold/15 hover:bg-eve-gold/25 text-eve-gold disabled:opacity-50 transition-colors"
                   >
                     {locating ? <Loader2 size={16} className="animate-spin" /> : <MapPin size={16} />}
                   </button>
@@ -2499,7 +2517,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                       key={d.id}
                       onClick={() => toggleDietary(d.id)}
                       aria-pressed={active}
-                      className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all ${
+                      className={`hit-44 relative px-3.5 py-2 rounded-full text-xs font-semibold transition-all ${
                         active
                           ? 'bg-eve-rose/20 border border-eve-rose/60 text-eve-rose'
                           : 'bg-white/[0.04] border border-white/10 text-eve-cream/70 hover:border-white/20'
@@ -2522,7 +2540,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     onClick={toggleVoiceListening}
                     aria-label={voiceListening ? 'Stop' : 'Speak'}
                     title={voiceListening ? 'Stop' : 'Speak'}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
+                    className={`hit-44 relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
                       voiceListening
                         ? 'bg-eve-rose/20 text-eve-rose border border-eve-rose/50'
                         : 'bg-white/[0.04] text-eve-cream/70 border border-white/10 hover:border-eve-rose/40'
@@ -2546,7 +2564,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   <button
                     key={s.id}
                     onClick={() => applySample(s.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors"
+                    className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors"
                   >
                     <Sparkles size={11} />
                     {s.label}
@@ -2631,6 +2649,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         onRules={openRules}
         rulesLabel="How Eve works"
         onSettings={openSettings}
+        backup={{ backup, onOpen: backupEntry.show, open: backupEntry.open }}
+        // Phones: Edit plan lives in the ⋯ menu (with Sync and Settings) so the title keeps its room.
+        menuItems={[{ label: 'Edit plan', icon: <EditIcon size={18} />, onClick: reset }]}
         right={
           <>
           <CreditsChip />
@@ -2647,6 +2668,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             onClick={reset}
             aria-label="Edit plan"
             title="Edit plan"
+            className="max-sm:hidden"
           >
             <EditIcon size={18} className="text-eve-cream/70" />
           </IconButton>
@@ -2697,12 +2719,29 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           <p className="mt-2 text-eve-cream/55 text-sm italic font-serif">
             {city} · {formatDate(whenISO)}
           </p>
+          {now && (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => goToStop(now.state === 'between' ? now.next : now.stop)}
+                className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-eve-gold/30 hover:border-eve-gold/50 text-xs font-medium text-eve-cream/85 hover:text-eve-cream transition-colors"
+                aria-live="polite"
+              >
+                <ClockIcon size={11} className="text-eve-gold" />
+                {now.state === 'soon'
+                  ? `Starts in ${minutesText(now.minutes)} at ${stops[0]!.name}`
+                  : now.state === 'at'
+                    ? `Now: ${stops[now.stop]!.name}${now.next !== null ? ` · next ${stops[now.next]!.approxArrival || 'soon'}` : ' · last stop'}`
+                    : `Next: ${stops[now.next]!.name} in ${minutesText(now.minutes)}`}
+              </button>
+            </div>
+          )}
           {phase === 'ready' && fromShare && (
             <div className="mt-3 flex justify-center">
               <button
                 type="button"
                 onClick={reset}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors"
+                className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors"
               >
                 <Sparkles size={11} />
                 A friend planned this. Plan your own evening.
@@ -2716,7 +2755,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 onClick={() => void addToCalendar()}
                 aria-label="Add to calendar"
                 title="Add to calendar"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors"
+                className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors"
               >
                 <CalendarPlusIcon size={14} />
               </button>
@@ -2842,7 +2881,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             const transitionActive = activeBeat?.kind === 'transition' && activeBeat.stop === i;
             const sceneActive = activeBeat?.kind === 'scene' && activeBeat.stop === i;
             return (
-              <div key={`${stop.name}-${i}`} className="space-y-4">
+              <div key={`${stop.name}-${i}`} id={`stop-${i}`} className="space-y-4 scroll-mt-20">
                 {transitionText && (
                   <div
                     className={`flex items-center gap-3 max-w-xl mx-auto px-4 transition-all duration-500 ${
@@ -3002,7 +3041,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   if (!freeText.includes(chip.suffix.trim())) setFreeText((freeText || '') + chip.suffix);
                   void refineEvening(chip.suffix.trim(), { adjust: true, shown: chip.label });
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors disabled:opacity-50"
+                className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-white/10 hover:border-eve-gold/40 text-xs font-medium text-eve-cream/80 hover:text-eve-cream transition-colors disabled:opacity-50"
               >
                 <Icon size={11} />
                 {chip.label}
@@ -3096,6 +3135,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       <AppFooter className="py-6">
         <p className="text-xs text-white/55 italic font-serif">Eve · Yours, quietly</p>
       </AppFooter>
+      <BackupModal open={backupEntry.open} onClose={backupEntry.close} backup={backup} what="Your recent evenings and restaurant profile" noun="evenings" {...(backupEntry.initialCode ? { initialCode: backupEntry.initialCode } : {})} />
     </div>
   );
 }
