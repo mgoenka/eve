@@ -50,7 +50,7 @@ const APP_RULES: RuleSection[] = [
       'Planning the same evening twice in a row gets you a fresh set of ideas.',
       'Share (the share icon) sends a link with the whole plan (on a computer it copies the plan and the link together), so friends see the same evening; the message gives the date and lists each stop with its time, so a group chat can read the plan without opening it. The link never carries what you typed in the request box. A friend who opens it can tap Plan your own evening to start fresh. The pencil (on a phone: ⋯, then Edit plan) takes you back to the form.',
       'Add to calendar (the calendar icon) saves the evening as a calendar file: one event per stop at its arrival time, on the evening’s date (today if it has none). It is made on your device; nothing is sent.',
-      'On the evening itself, a line under the date tells you where you should be: "Starts in 45 min", "Now: …" with the next stop’s time, or "Next: … in 10 min". Tap it to jump to that stop. It uses your device’s clock; nothing is sent.',
+      'On the evening itself, a line under the date tells you where you should be: "Starts in 45 min", "Now: …" with the next stop’s time, or "Next: … in 10 min". Tap it to jump to that stop; Maps next to it gives directions to the stop you’re heading to. It uses your device’s clock; nothing is sent. A reopened evening keeps its own date (after midnight it is still that night).',
       'Your last six evenings are saved on this device under Your recent evenings. Tap one to reopen it (pictures already painted on this device come back without a new painting), or its trash button to remove it.',
     ],
   },

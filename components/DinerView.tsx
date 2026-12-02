@@ -60,7 +60,7 @@ import { eveningNow, minutesText } from '../lib/tonight';
 import { StopCard } from './StopCard';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, SparklesIcon, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
+import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, ExternalLinkIcon, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, SparklesIcon, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
 import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
@@ -103,6 +103,8 @@ function ghostIf(value: string, suggestion: string): string {
 function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
+
+const isDayISO = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 function todayISO(): string {
   // Local calendar date (not UTC). toISOString() returns UTC, which rolls over
@@ -275,7 +277,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   const [dietary, setDietary] = useState<DietaryPreference[]>(initial?.dietary || ['vegetarian']);
   const [budgetPerPerson, setBudgetPerPerson] = useState<number>(initial?.budgetPerPerson || 100);
   const [cuisinePref, setCuisinePref] = useState(initial?.cuisinePref || '');
-  const [whenISO, setWhenISO] = useState(initial?.whenISO && initial.whenISO >= todayISO() ? initial.whenISO : todayISO());
+  // A plan on screen keeps its own date (a reload after midnight is still that evening, and a reopened evening isn't
+  // re-dated to today); only the form, for a new plan, moves a past date up to today (see reset).
+  const [whenISO, setWhenISO] = useState(
+    initial?.whenISO && (restoredEvening ? isDayISO(initial.whenISO) : initial.whenISO >= todayISO()) ? initial.whenISO : todayISO(),
+  );
   // Start time of the evening (24-hour). 19:30 = 7:30pm by default.
   const [startTime, setStartTime] = useState<string>(initial?.startTime || '19:30');
   // Total length of the evening, in hours. 4 hours is the default sweet spot
@@ -446,6 +452,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   const reset = useCallback(() => {
     cancelRef.current = true;
     clearSnapshot(DINER_SNAPSHOT_KEY);
+    // Back to the form for a new plan: a past evening's date moves up to today (the date field starts at today).
+    setWhenISO((w) => (isDayISO(w) && w >= todayISO() ? w : todayISO()));
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = '';
@@ -964,6 +972,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       }
       setError(null);
       setPhase('forging');
+      // The form is gone: start at the top (title, date, the cards as they arrive), not wherever the Plan button was.
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
       setPlanTitle('');
       setStops([]);
       setStory(null);
@@ -1152,7 +1162,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       setParty(e.party);
       if (e.dietary.length) setDietary(e.dietary);
       setBudgetPerPerson(e.budgetPerPerson);
-      setWhenISO(e.whenISO && e.whenISO >= todayISO() ? e.whenISO : todayISO());
+      setWhenISO(isDayISO(e.whenISO) ? e.whenISO : todayISO());
       setStartTime(e.startTime);
       setDurationHours(e.durationHours);
       setError(null);
@@ -2719,7 +2729,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             {city} · {formatDate(whenISO)}
           </p>
           {now && (
-            <div className="mt-3 flex justify-center">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => goToStop(now.state === 'between' ? now.next : now.stop)}
@@ -2733,6 +2743,27 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     ? `Now: ${stops[now.stop]!.name}${now.next !== null ? ` · next ${stops[now.next]!.approxArrival || 'soon'}` : ' · last stop'}`
                     : `Next: ${stops[now.next]!.name} in ${minutesText(now.minutes)}`}
               </button>
+              {(() => {
+                // Directions to where you're heading: the first stop before the evening, the next one after this.
+                const to = now.state === 'soon' ? 0 : now.next;
+                const stop = to !== null ? stops[to] : undefined;
+                if (!stop) return null;
+                return (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stop.name} ${city || ''}`.trim())}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackPulse('use', 'now-directions')}
+                    aria-label={`Directions to ${stop.name} (opens Maps)`}
+                    title={`Directions to ${stop.name}`}
+                    className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
+                  >
+                    <MapPin size={10} aria-hidden="true" />
+                    Maps
+                    <ExternalLinkIcon size={9} />
+                  </a>
+                );
+              })()}
             </div>
           )}
           {phase === 'ready' && fromShare && (
