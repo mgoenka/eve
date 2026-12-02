@@ -120,6 +120,9 @@ export function Modal({
       // Escape, or a TV remote's Back (LG 461, Samsung 10009, GoBack/XF86Back/BrowserBack): close this dialog only,
       // without the page or the TV app also going back.
       const back = isBackKey(e);
+      // A field that uses Escape itself (EditableNumber: Escape puts the old number back) gets it first; the next
+      // Escape closes the dialog.
+      if (e.key === 'Escape' && !back && (e.target as Element | null)?.closest?.('[data-mg-own-escape]')) return;
       if ((e.key === 'Escape' || back) && closeOnEsc) {
         e.stopPropagation();
         if (back) e.preventDefault();

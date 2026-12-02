@@ -81,6 +81,7 @@ export function EditableNumber({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={onKey}
+      data-mg-own-escape={editing ? '' : undefined}
       size={Math.max(1, String(max).length)}
       className={cx(
         'bg-transparent text-center tabular-nums outline-none rounded-md cursor-text border border-transparent',
