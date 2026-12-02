@@ -118,8 +118,9 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
   const save = () => {
     setEditing(false);
     const next = draft.trim().slice(0, maxLength);
-    // Names match whatever the case, so a case-only edit is not a rename.
-    if (next && nameKey(next) !== nameKey(code)) onRename?.(next);
+    // Names match whatever the case, so a case-only edit is not a rename; the new code goes out lowercase (codes
+    // stay lowercase on the wire and in links; the draft starts from the capitalised "Sunny tiger").
+    if (next && nameKey(next) !== nameKey(code)) onRename?.(next.toLowerCase());
   };
   return (
     <span className={cx('inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-mg-gold/35 bg-mg-gold/10 pl-3 pr-1 text-sm text-mg-gold', className)}>
@@ -156,7 +157,7 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
           type="button"
           aria-label={joinUrl ? 'Copy join link' : 'Copy room code'}
           title={joinUrl ? 'Copy join link' : 'Copy room code'}
-          onClick={() => void copyToClipboard(joinUrl ?? shown, joinUrl ? 'Join link copied' : 'Room code copied')}
+          onClick={() => void copyToClipboard(joinUrl ?? code.toLowerCase(), joinUrl ? 'Join link copied' : 'Room code copied')}
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-mg-gold/15"
         >
           <CopyIcon size={18} />

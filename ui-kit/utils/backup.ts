@@ -611,6 +611,8 @@ export function createBackup(opts: BackupOptions): Backup {
   };
   /** While the cloud copy is being erased (account deletion): no sync may push records back up. */
   let paused = false;
+  /** The page is being hidden or closed (flushOnLeave): pushes go out with keepalive. */
+  let leaving = false;
   /** Bumped when this device forgets its backup: a sync that was already in flight must not write into the new state. */
   let epoch = 0;
 
@@ -697,6 +699,8 @@ export function createBackup(opts: BackupOptions): Backup {
           body: { since: db.cursor, records: batch },
           timeoutMs: 20000,
           retries: 1,
+          // Leaving: let the push finish after the tab closes (browsers cap keepalive bodies at 64 KB).
+          ...(leaving && bytes < 48_000 ? { keepalive: true } : {}),
         });
         // The device forgot its backup (or its cloud copy is being erased) while this request was out: drop the answer.
         if (epoch !== myEpoch || paused) {
@@ -947,6 +951,20 @@ export function createBackup(opts: BackupOptions): Backup {
   }
 
   let started = false;
+  /**
+   * Leaving the app (tab hidden or closed, phone switched apps): push what is waiting now instead of 0.6 s later,
+   * when the page may be frozen or gone (with no polling, the other devices would only see the change after this
+   * one is opened again). Runs the beforeSync hooks first (backupKeys looks for key changes every 2 s); nothing
+   * waiting means no request. The push is sent with keepalive so it can finish after the tab closes.
+   */
+  function flushOnLeave() {
+    if (!prefs.enabled || paused || frozen) return;
+    runBefore();
+    if (!dirty.size) return;
+    clearTimeout(syncTimer);
+    leaving = true;
+    void syncNow();
+  }
   function start() {
     if (!hasWindow || started) return;
     started = true;
@@ -954,8 +972,11 @@ export function createBackup(opts: BackupOptions): Backup {
     void familyStep(true).finally(() => void syncNow());
     window.addEventListener('online', () => void syncNow());
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) void familyStep(false).finally(() => void syncNow());
+      if (document.hidden) return flushOnLeave();
+      leaving = false;
+      void familyStep(false).finally(() => void syncNow());
     });
+    window.addEventListener('pagehide', flushOnLeave);
     // No timers by default (sync on open / foreground / online only). Opt-in: a regular pull, and a live check.
     if (pullEveryMs > 0) setInterval(() => {
       if (document.hidden) return;

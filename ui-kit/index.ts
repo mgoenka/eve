@@ -5,6 +5,7 @@
 export { AppHeader } from './components/AppHeader';
 export type { AppHeaderProps, HeaderMenuItem } from './components/AppHeader';
 export { AppFooter, lastUpdatedText } from './components/AppFooter';
+export { pageBuiltAt } from './utils/builtAt';
 export type { AppFooterProps } from './components/AppFooter';
 export { StatusChip, RoomChip, JoinNetworkHint } from './components/StatusChip';
 export type { StatusChipProps, RoomChipProps, ChipTone } from './components/StatusChip';
@@ -13,7 +14,7 @@ export type { PlayerSetupRowProps } from './components/PlayerSetupRow';
 export { EditablePlayerName } from './components/EditablePlayerName';
 // The number in a − n + stepper: tap to type a value.
 export { RankBadge } from './components/RankBadge';
-export { MEDALS, placeMark, placesOf, placeText } from './utils/places';
+export { MEDALS, placeLabel, placeMark, placesOf, placeText } from './utils/places';
 export { EditableNumber } from './components/EditableNumber';
 export type { EditablePlayerNameProps, PlayerColorOption } from './components/EditablePlayerName';
 export { GameHero } from './components/GameHero';
@@ -71,7 +72,7 @@ export type { DailyReminderPromptProps } from './components/DailyReminderPrompt'
 export type { GuestOutroProps } from './components/GuestOutro';
 export { APPS, currentApp, appLink, siblingApps, isAndroidWeb } from './utils/apps';
 export type { CatalogApp, AppKind } from './utils/apps';
-export { BackupModal, useBackupEntry } from './components/BackupModal';
+export { BackupModal, BackupMessageError, useBackupEntry } from './components/BackupModal';
 export { BackupButton, useBackupStatus } from './components/BackupButton';
 export type { BackupModalProps } from './components/BackupModal';
 export { SearchSuggestions } from './components/SearchSuggestions';

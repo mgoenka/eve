@@ -20,17 +20,23 @@ export function sameName(a: unknown, b: unknown): boolean {
 /**
  * The first letter as a capital, the rest as typed ("asha" → "Asha", "mcKay" → "McKay", "sunny tiger" → "Sunny tiger").
  * Leading spaces are kept (an input being typed into) and the first non-space character is the one capitalised;
- * characters with no capital (digits, emoji, Devanagari) are left alone.
+ * characters with no capital (digits, emoji, Devanagari, Georgian) and names with their own inner capital
+ * ("iPhone", "eBay") are left alone.
  */
 export function capFirst(text: string): string {
   if (!text) return text;
   const m = /^(\s*)(.)/su.exec(text);
   if (!m) return text;
   const [, lead, first] = m;
+  const rest = text.slice(lead!.length + first!.length);
+  // A name typed with its own inner capitals ("iPhone", "eBay", "dJ Ravi") is kept as typed.
+  if (/^\p{Ll}/u.test(first!) && /^\p{Lu}/u.test(rest)) return text;
+  // Georgian has no capital letters in names (toUpperCase gives Mtavruli, an all-caps style): keep as typed.
+  if (/\p{Script=Georgian}/u.test(first!)) return text;
   const up = first!.toUpperCase();
   // Some characters grow when capitalised (ß → SS): keep those as typed.
   if (up === first || [...up].length !== 1) return text;
-  return lead + up + text.slice(lead!.length + first!.length);
+  return lead + up + rest;
 }
 
 /** A room code as shown on screen: "sunny tiger" → "Sunny tiger". The code itself is unchanged. */

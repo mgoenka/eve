@@ -164,6 +164,20 @@ export function mgKit(options = {}) {
       },
     },
     {
+      // The build time, for the footer's "Last Updated" (utils/builtAt.ts): document.lastModified is the time of
+      // loading when a server sends index.html without a Last-Modified header.
+      name: 'mg-kit:built',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        /** @param {string} html */
+        handler(html) {
+          if (/<meta[^>]+name=["']mg-built["']/i.test(html)) return;
+          return [{ tag: 'meta', attrs: { name: 'mg-built', content: new Date().toISOString() }, injectTo: 'head' }];
+        },
+      },
+    },
+    {
       name: 'mg-kit:pulse',
       apply: 'build',
       generateBundle() {

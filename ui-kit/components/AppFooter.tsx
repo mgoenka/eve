@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { COPYRIGHT, PRIVACY_URL, TERMS_URL } from '../utils/constants';
 import { cx } from '../utils/cx';
 import { isNativeApp } from '../utils/native';
+import { pageBuiltAt } from '../utils/builtAt';
 
 export interface AppFooterProps {
   /** Replaces the "Last Updated …" text (default: when this page was built). Hidden inside the Android app. */
@@ -25,8 +26,11 @@ function external(href: string): boolean {
   }
 }
 
-/** "Last Updated: December 2, 2026 3:04 PM PST": when this page was built (the same line every app's footer shows). */
-export function lastUpdatedText(d: Date = new Date(typeof document !== 'undefined' ? document.lastModified : Date.now())): string {
+/**
+ * "Last Updated: December 2, 2026 3:04 PM PST": when this page was built (the same line every app's footer shows):
+ * the build time the kit's Vite plugin writes into index.html, else the page's Last-Modified.
+ */
+export function lastUpdatedText(d: Date = pageBuiltAt()): string {
   if (Number.isNaN(d.getTime())) return '';
   return `Last Updated: ${d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}`;
 }

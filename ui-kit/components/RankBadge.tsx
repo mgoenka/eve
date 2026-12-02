@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { cx } from '../utils/cx';
-import { placeText } from '../utils/places';
+import { placeLabel, placeText } from '../utils/places';
 
-export { MEDALS, placeMark, placesOf, placeText } from '../utils/places';
+export { MEDALS, placeLabel, placeMark, placesOf, placeText } from '../utils/places';
 /** Gold, silver and bronze behind the medal (the Buzzer style). */
 const FILLS = ['var(--color-mg-gold)', '#c0c0c0', '#cd7f32'];
 
@@ -28,7 +28,8 @@ export function RankBadge({ rank, className, style, inline }: { rank: number; cl
         ...style,
       }}
     >
-      {placeText(rank)}
+      <span aria-hidden="true">{placeText(rank)}</span>
+      <span className="sr-only">{placeLabel(rank)}</span>
     </span>
   );
 }

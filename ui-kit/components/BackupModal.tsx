@@ -14,6 +14,18 @@ import { backupLabel } from '../utils/backupLabel';
 
 export { BackupButton, useBackupStatus } from './BackupButton';
 
+/**
+ * Throw this from an app's own backup adapter (switchKey / redeemLinkCode) when the person should read the reason
+ * ("No business has this key", "Entries aren't in the cloud yet"); the modal shows its message as it is. Any other
+ * error shows the modal's generic "couldn't reach the cloud" line, so technical text never reaches the toast.
+ */
+export class BackupMessageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BackupMessageError';
+  }
+}
+
 const inputClass =
   'w-full p-3 bg-mg-surface border border-mg-border rounded-xl focus:outline-none focus:ring-2 focus:ring-mg-gold focus:border-mg-gold/50 placeholder-mg-muted text-mg-text';
 const quietButton =
@@ -37,10 +49,12 @@ export interface BackupModalProps {
   restoredMessage?: string;
   /** Export / import a JSON file. Default true. */
   files?: boolean;
+  /** Line under the link form. Default "Linking adds the {noun} on this device to the other device's." */
+  linkNote?: string;
 }
 
 /** Cloud backup (switch, link code + QR, recovery key) and file export / import, for a createBackup() engine. */
-export function BackupModal({ open, onClose, backup, initialCode, title, what, noun, restoredMessage, files = true }: BackupModalProps) {
+export function BackupModal({ open, onClose, backup, initialCode, title, what, noun, restoredMessage, files = true, linkNote }: BackupModalProps) {
   const s = useBackupStatus(backup);
   const { success, error } = useToast();
   const [link, setLink] = useState<{ code: string; expiresAt: number } | null>(null);
@@ -130,13 +144,14 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
     try {
       const ok = await backup.redeemLinkCode(c);
       if (ok === null) error('That code is wrong or has expired. Make a new one on the other device.');
+      else if (ok === false) error("Couldn't link right now. Try again.");
       else {
         success(`Linked! Your ${noun} now sync with the other device.`);
         setCode('');
         onClose();
       }
     } catch (e) {
-      error(e instanceof FetchError && e.status === 429 ? 'Too many tries. Wait a bit and try again.' : "Couldn't link right now. Try again.");
+      error(e instanceof BackupMessageError ? e.message : e instanceof FetchError && e.status === 429 ? 'Too many tries. Wait a bit and try again.' : "Couldn't link right now. Try again.");
     } finally {
       busy.current = false;
       setJoining(false);
@@ -151,11 +166,14 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
     if (busy.current) return;
     busy.current = true;
     try {
-      await backup.switchKey(restore);
+      if (!(await backup.switchKey(restore))) {
+        error('No backup has that key. Check it and try again.');
+        return;
+      }
       success(restoredMessage ?? `Restored. Your ${noun} are coming back.`);
       onClose();
-    } catch {
-      error("Couldn't reach the cloud. Check the connection and try again.");
+    } catch (e) {
+      error(e instanceof BackupMessageError ? e.message : "Couldn't reach the cloud. Check the connection and try again.");
     } finally {
       busy.current = false;
     }
@@ -197,7 +215,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
   const pretty = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
 
   return (
-    <Modal open={open} onClose={onClose} title={title ?? (s.cloud ? 'Backup and devices ☁️' : 'Backup 💾')} description={backupLabel(s)} size="md">
+    <Modal open={open} onClose={onClose} title={title ?? (s.cloud ? 'Backup and devices\u00a0☁️' : 'Backup 💾')} description={backupLabel(s)} size="md">
       <div className="flex flex-col gap-6">
         {s.cloud ? (
           <>
@@ -231,7 +249,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
                   {joining ? 'Linking' : 'Link'} <LinkIcon size={15} />
                 </button>
               </form>
-              <p className="text-mg-2xs text-mg-muted">Linking adds the {noun} on this device to the other device's.</p>
+              <p className="text-mg-2xs text-mg-muted">{linkNote ?? `Linking adds the ${noun} on this device to the other device's.`}</p>
             </section>
 
             <section className="flex flex-col gap-3" aria-label="Recovery key">
