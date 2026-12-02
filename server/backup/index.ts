@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION 0146cdf 2026-12-01T23:17:54Z
+// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION 501b7c9 2026-12-02T11:56:10Z
 /**
  * Backup / sync server: a private-key record store (Firestore, or memory for local runs and tests) and an Express
  * router with rate limits, size caps and one-use link codes. The client is ui-kit/utils/backup.ts; the wire format
@@ -24,7 +24,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { isIPv6 } from "node:net";
 import type { Firestore } from "@google-cloud/firestore";
-import { APP_RE, LIMITS, LINK_CODE_LENGTH, LINK_TTL_MS, cleanFamilyRecord, cleanRecord, decodeFamilyCookie, encodeFamilyCookie, normalizeKey, normalizeLinkCode, randomCode, type SyncRecord, type SyncResponse } from "./protocol.ts";
+import { APP_RE, LIMITS, LINK_CODE_LENGTH, LINK_TTL_MS, cleanFamilyRecord, cleanRecord, decodeFamilyCookie, encodeFamilyCookie, normalizeKey, normalizeLinkCode, randomCode, type FamilyRecord, type SyncRecord, type SyncResponse } from "./protocol.ts";
 
 export * from "./protocol.ts";
 
@@ -41,6 +41,11 @@ export interface BackupStore {
   linkWaiting?(key: string, code: string): Promise<boolean>;
   /** Delete every record of a space (account deletion). Returns how many were deleted. */
   erase(spaceId: string): Promise<number>;
+  /**
+   * Live sync: the space's change stamp (the seq of its latest write, 0 if none). Cheap enough to ask every few
+   * seconds per device; it only moves when something is written, so devices run a full sync only then.
+   */
+  changed?(spaceId: string): Promise<number>;
 }
 
 export class SpaceFullError extends Error {}
@@ -116,7 +121,7 @@ const toRecord = (id: string, s: Stored): SyncRecord => ({
 /** Unique, increasing-per-request sequence numbers: ms * 1000 + index. */
 const seqBase = () => Date.now() * 1000;
 
-function page(rows: [string, Stored][], since: number, sent: Map<string, number>, start: number, truncatedAt?: number): SyncResponse {
+function page(rows: [string, Stored][], since: number, sent: Map<string, number>, start: number, truncatedAt?: number, changed?: number): SyncResponse {
   const fresh = rows.filter(([id, s]) => s.seq >= since && sent.get(id) !== s.updatedAt).sort((a, b) => a[1].seq - b[1].seq);
   const out: [string, Stored][] = [];
   let bytes = 0;
@@ -129,12 +134,13 @@ function page(rows: [string, Stored][], since: number, sent: Map<string, number>
   const over = out.length < fresh.length;
   const more = over || truncatedAt !== undefined;
   const cursor = over ? out[out.length - 1]![1].seq : truncatedAt !== undefined ? truncatedAt : (start - CURSOR_MARGIN_MS) * 1000;
-  return { cursor: Math.max(cursor, 0), records: out.map(([id, s]) => toRecord(id, s)), more };
+  return { cursor: Math.max(cursor, 0), records: out.map(([id, s]) => toRecord(id, s)), more, ...(changed !== undefined ? { changed } : {}) };
 }
 
 export function createMemoryStore(): BackupStore {
   const spaces = new Map<string, Map<string, Stored>>();
   const links = new Map<string, { key: string; expiresAt: number }>();
+  const stamps = new Map<string, number>();
   return {
     kind: "memory",
     async sync(spaceId, incoming, since) {
@@ -152,8 +158,13 @@ export function createMemoryStore(): BackupStore {
       if (delta > 0 && live + delta > LIMITS.recordsPerSpace) throw new SpaceFullError();
       const base = seqBase();
       for (const i of writes) space.set(incoming[i]!.id, storedOf(incoming[i]!, base + i, start));
+      // Strictly increasing, so two writes in one millisecond still give two different stamps.
+      if (writes.length) stamps.set(spaceId, Math.max((stamps.get(spaceId) ?? 0) + 1, base + writes[writes.length - 1]!));
       const sent = new Map(incoming.map((r) => [r.id, r.updatedAt]));
-      return page([...space.entries()], since, sent, start);
+      return page([...space.entries()], since, sent, start, undefined, stamps.get(spaceId) ?? 0);
+    },
+    async changed(spaceId) {
+      return stamps.get(spaceId) ?? 0;
     },
     async createLink(key) {
       const now = Date.now();
@@ -166,6 +177,7 @@ export function createMemoryStore(): BackupStore {
     async erase(spaceId) {
       const n = spaces.get(spaceId)?.size ?? 0;
       spaces.delete(spaceId);
+      stamps.delete(spaceId);
       return n;
     },
     async redeemLink(code) {
@@ -191,8 +203,29 @@ export function createFirestoreStore(names: StoreNames, projectId?: string): Bac
       },
     ));
 
+  // Live sync stamps: many devices of one space ask every few seconds; one Firestore read per space per STAMP_TTL_MS
+  // on this instance answers them all, and a write on this instance updates it at once (other instances see it within
+  // STAMP_TTL_MS). The stamp is the seq of the space's latest write, so it only moves when something was written.
+  const stamps = new Map<string, { v: number; at: number }>();
+  const STAMP_TTL_MS = 2_000;
+  const remember = (id: string, v: number) => {
+    stamps.delete(id);
+    stamps.set(id, { v, at: Date.now() });
+    if (stamps.size > 5_000) stamps.delete(stamps.keys().next().value!);
+  };
+  async function changed(spaceId: string): Promise<number> {
+    const hit = stamps.get(spaceId);
+    if (hit && Date.now() - hit.at < STAMP_TTL_MS) return hit.v;
+    const fs = await db();
+    const snap = await fs.collection(names.spaces).doc(spaceId).get();
+    const v = (snap.get("changed") as number | undefined) ?? 0;
+    remember(spaceId, v);
+    return v;
+  }
+
   return {
     kind: "firestore",
+    changed,
     async sync(spaceId, incoming, since) {
       const start = Date.now();
       const fs = await db();
@@ -223,20 +256,29 @@ export function createFirestoreStore(names: StoreNames, projectId?: string): Bac
             const base = seqBase();
             for (const i of writes) tx.set(refs[i]!, storedOf(incoming[i]!, base + i, start));
             const next = recounted !== null ? Math.max(0, recounted + delta) : FieldValue.increment(delta);
-            tx.set(spaceRef, { lastSeenAt: start, count: next, ...(spaceSnap?.exists ? {} : { createdAt: start }) }, { merge: true });
+            // The live-sync stamp moves only when something was written (an echo of copies the server has is no news).
+            // Strictly increasing (the transaction read the space doc), so two writes in one millisecond, or on two
+            // instances whose clocks differ, still give two different stamps.
+            stamp = writes.length ? Math.max(((spaceSnap?.get("changed") as number | undefined) ?? 0) + 1, base + writes[writes.length - 1]!) : null;
+            tx.set(spaceRef, { lastSeenAt: start, count: next, ...(stamp !== null ? { changed: stamp } : {}), ...(spaceSnap?.exists ? {} : { createdAt: start }) }, { merge: true });
             return "ok" as const;
           });
+        let stamp: number | null = null;
         if ((await write(null)) === "recount") {
           const agg = await recs.where("deleted", "==", false).count().get();
           await write(agg.data().count);
         }
+        if (stamp !== null) remember(spaceId, stamp);
       }
+      // Read the stamp BEFORE the records: a write landing after it shows as a new stamp on the next check (one
+      // extra sync at worst), never as a stamp this device already has with records it never got.
+      const stampNow = await changed(spaceId).catch(() => undefined);
 
       const limit = LIMITS.recordsPerResponse + incoming.length;
       const snap = await recs.where("seq", ">=", since).orderBy("seq").limit(limit).get();
       const rows = snap.docs.map((d) => [d.id, d.data() as Stored] as [string, Stored]);
       const sent = new Map(incoming.map((r) => [r.id, r.updatedAt]));
-      return page(rows, since, sent, start, snap.size === limit ? rows[rows.length - 1]![1].seq : undefined);
+      return page(rows, since, sent, start, snap.size === limit ? rows[rows.length - 1]![1].seq : undefined, stampNow);
     },
     async createLink(key) {
       const fs = await db();
@@ -260,6 +302,7 @@ export function createFirestoreStore(names: StoreNames, projectId?: string): Bac
         n += snap.size;
       }
       await spaceRef.delete();
+      stamps.delete(spaceId);
       return n;
     },
     async redeemLink(code) {
@@ -388,6 +431,10 @@ export interface BackupRouterOptions {
   projectId?: string;
   /** Per-IP limits. */
   syncPerMinute?: number;
+  /** GET /changed (live sync) per IP: several devices of a household share an IP and each asks every 3 s. */
+  livePerMinute?: number;
+  /** GET /changed across all IPs, per instance (its own budget, so live checks never crowd out syncs). */
+  liveGlobalPerMinute?: number;
   linkPerMinute?: number;
   wrongCodesPerHour?: number;
   globalPerMinute?: number;
@@ -424,6 +471,8 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
   const linkPerMinute = new RateLimiter(opts.linkPerMinute ?? 10, 60_000);
   const wrongCodesPerHour = new RateLimiter(opts.wrongCodesPerHour ?? 12, 60 * 60_000);
   const globalPerMinute = new RateLimiter(opts.globalPerMinute ?? 3000, 60_000);
+  const livePerMinute = new RateLimiter(opts.livePerMinute ?? 300, 60_000);
+  const liveGlobalPerMinute = new RateLimiter(opts.liveGlobalPerMinute ?? 20_000, 60_000);
 
   const hostOf = (h: string | undefined) => {
     if (!h) return null;
@@ -497,6 +546,29 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
         return;
       }
       unavailable(res, "sync", err);
+    }
+  });
+
+  // Live sync (docs/backup-family.md "Live sync"): a tiny "anything new?" devices ask every few seconds while open;
+  // they run a full /sync only when the stamp moved. Its own limits, so it never eats into the sync budget.
+  r.get("/changed", (req: Req, res: Res, next: Next) => {
+    const wait = liveGlobalPerMinute.hit("all") || livePerMinute.hit(ipKey(req.ip));
+    if (wait) return tooMany(res, wait);
+    next();
+  }, async (req, res) => {
+    const key = keyOf(req);
+    if (!key) {
+      res.status(400).json({ error: "invalid" });
+      return;
+    }
+    if (!store.changed) {
+      res.status(404).json({ error: "not_supported" });
+      return;
+    }
+    try {
+      res.json({ changed: await store.changed(spaceIdOf(names, key)) });
+    } catch (err) {
+      unavailable(res, "changed", err);
     }
   });
 
@@ -577,8 +649,18 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
   // ---------- backup family (docs/backup-family.md): one key for every app on *.mohitgoenka.com ----------
   // The record lives in an httpOnly cookie on the parent domain, so every app in this browser shares it;
   // mg_bk_on=1 (readable) only tells the page there is one, so apps without it skip this request.
+  const setFamilyCookie = (req: Req, res: Res, rec: FamilyRecord) => {
+    const domain = familyCookieDomain(req.get("host"));
+    const tail = `Path=/; Max-Age=${FAMILY_MAX_AGE_S}; SameSite=Lax${domain ? `; Domain=${domain}; Secure` : ""}`;
+    res.set("Set-Cookie", [`${FAMILY_COOKIE}=${encodeFamilyCookie(rec)}; HttpOnly; ${tail}`, `${FAMILY_COOKIE}_on=1; ${tail}`] as unknown as string);
+  };
   r.get("/family", limit(syncPerMinute), (req, res) => {
-    res.json(decodeFamilyCookie(cookieOf(req, FAMILY_COOKIE)) ?? {});
+    const rec = decodeFamilyCookie(cookieOf(req, FAMILY_COOKIE));
+    // Sliding expiry: apps only write the record when it changes, so a linked browser that never changes it would
+    // lose it after 400 days (and with it the key, if the browser also cleared the site's storage). Every read
+    // re-sets the same record for another 400 days.
+    if (rec) setFamilyCookie(req, res, rec);
+    res.json(rec ?? {});
   });
   r.post("/family", limit(syncPerMinute), (req, res) => {
     const rec = cleanFamilyRecord(req.body?.record);
@@ -586,9 +668,7 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
       res.status(400).json({ error: "invalid" });
       return;
     }
-    const domain = familyCookieDomain(req.get("host"));
-    const tail = `Path=/; Max-Age=${FAMILY_MAX_AGE_S}; SameSite=Lax${domain ? `; Domain=${domain}; Secure` : ""}`;
-    res.set("Set-Cookie", [`${FAMILY_COOKIE}=${encodeFamilyCookie(rec)}; HttpOnly; ${tail}`, `${FAMILY_COOKIE}_on=1; ${tail}`] as unknown as string);
+    setFamilyCookie(req, res, rec);
     res.json({ ok: true });
   });
 

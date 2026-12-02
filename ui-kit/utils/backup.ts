@@ -9,8 +9,9 @@ import { nativeShell } from './nativeShell';
  * Local-first backup and sync (the engine behind BackupModal; Scorer's model, for any app).
  *
  * Everything lives on the device first. Records ({id, kind, updatedAt, data}) are pushed to the app's server
- * (server-kit/backup) under a private 32-character key, debounced after each change, and pulled on open, when the
- * tab comes back, when the network returns and every `pullEveryMs` while visible. The newest change (updatedAt)
+ * (server-kit/backup) under a private 32-character key, 0.6 s after each change, and pulled on open, when the
+ * tab comes back, when the network returns and, live, within ~3 s of a change on another device (`liveEveryMs`: a
+ * tiny GET /changed while visible; full sync only when the space's stamp moved; 5-minute safety pull). The newest change (updatedAt)
  * wins per record. A short one-use link code (or its QR) pairs another device; the recovery key restores a lost one.
  * "Export to file" / "Import from file" work without the cloud. Several tabs of the app on one device share the
  * records: each takes the others' changes (storage events, and before every save) and the backup switch.
@@ -59,8 +60,17 @@ export interface BackupOptions {
   /** false: export / import files only, never the network. Default true. */
   cloud?: boolean;
   encrypt?: boolean;
-  /** Default 60 s. */
+  /**
+   * Regular pull while the page is visible. Default 60 s against a server without live sync; with live sync this is
+   * a safety net and runs every 5 minutes.
+   */
   pullEveryMs?: number;
+  /**
+   * Live sync (docs/backup-family.md): while the page is visible and online, ask the server every `liveEveryMs`
+   * whether anything changed in this key's space (a tiny GET), and sync at once when it did, so linked devices see
+   * each other's changes within a few seconds. Default 3000; 0 turns it off.
+   */
+  liveEveryMs?: number;
   /**
    * Stay off the network until there is something to back up (or the user linked / restored a key), so visitors who
    * never make anything cost nothing. Default true.
@@ -156,6 +166,8 @@ export interface Backup {
   switchKey(raw: string): Promise<boolean>;
   syncNow(): Promise<void>;
   scheduleSync(delay?: number): void;
+  /** One live-sync check now (start() runs one every `liveEveryMs` while visible): syncs if the space changed. */
+  liveCheck(): Promise<void>;
   setEnabled(on: boolean): void;
   createLinkCode(): Promise<{ code: string; expiresAt: number }>;
   /** true linked, null wrong / expired code. Throws on network trouble. */
@@ -232,6 +244,9 @@ export function createBackup(opts: BackupOptions): Backup {
   const cloud = opts.cloud !== false;
   const lazy = opts.lazy !== false;
   const pullEveryMs = opts.pullEveryMs ?? 60_000;
+  const liveEveryMs = opts.liveEveryMs ?? 3_000;
+  /** With live sync working, the regular pull is only a safety net. */
+  const SAFETY_PULL_MS = 5 * 60_000;
   const switchMode = opts.switchMode ?? 'adopt';
   const hasWindow = typeof window !== 'undefined';
 
@@ -581,6 +596,18 @@ export function createBackup(opts: BackupOptions): Backup {
   let adopting: Set<string> | null = null;
 
   const worthSyncing = () => !lazy || prefs.used || db.cursor > 0 || dirty.size > 0 || liveCount() > 0;
+  // ---------- live sync ----------
+  /**
+   * stamp: the space's change stamp this device has synced up to (from the last /sync answer), for the key it was
+   * read with. supported: null until the server answered /changed once; false = an older server (404), so the
+   * regular 60 s pull stays the only pull.
+   */
+  const live: { stamp: { key: string; v: number } | null; supported: boolean | null; checking: boolean; failedUntil: number } = {
+    stamp: null,
+    supported: null,
+    checking: false,
+    failedUntil: 0,
+  };
   /** While the cloud copy is being erased (account deletion): no sync may push records back up. */
   let paused = false;
   /** Bumped when this device forgets its backup: a sync that was already in flight must not write into the new state. */
@@ -691,6 +718,7 @@ export function createBackup(opts: BackupOptions): Backup {
           }
         }
         if (typeof res.cursor === 'number' && cursorKey === syncKey) db.cursor = res.cursor;
+        if (typeof res.changed === 'number' && cursorKey === syncKey) live.stamp = { key: syncKey, v: res.changed };
         more = !!res.more;
         if (!batch.length && !more) break;
       }
@@ -698,6 +726,7 @@ export function createBackup(opts: BackupOptions): Backup {
       prefs.used = true;
       savePrefs();
       lastError = undefined;
+      live.failedUntil = 0;
       state = prefs.enabled ? 'idle' : 'off'; // another tab may have turned it off meanwhile
       // The first real sync of this app's own key: offer it to the other apps (they adopt it if nothing stronger).
       if (family && !famPublishedAfterSync) {
@@ -707,6 +736,8 @@ export function createBackup(opts: BackupOptions): Backup {
     } catch (e) {
       lastError = errorText(e);
       state = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error';
+      // A sync that keeps failing (space full, server down) is not retried by every live tick: once per 30 s.
+      live.failedUntil = Date.now() + 30_000;
       if (adopting) throw e;
     } finally {
       persistNow();
@@ -715,8 +746,30 @@ export function createBackup(opts: BackupOptions): Backup {
     }
   }
 
+  async function liveCheck(): Promise<void> {
+    if (!liveEveryMs || live.supported === false || live.checking || running || paused || !prefs.enabled) return;
+    if ((typeof document !== 'undefined' && document.hidden) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    if (!worthSyncing() || Date.now() < live.failedUntil) return;
+    live.checking = true;
+    const myEpoch = epoch;
+    try {
+      const key = getKey();
+      const res = await fetchJson<{ changed?: unknown }>(`${endpoint}/changed`, { headers: { [keyHeader]: await authToken() }, timeoutMs: 8000 });
+      live.supported = true;
+      const v = typeof res?.changed === 'number' && Number.isFinite(res.changed) ? res.changed : null;
+      if (v === null || epoch !== myEpoch || key !== getKey()) return;
+      if (!live.stamp || live.stamp.key !== key || live.stamp.v !== v) await syncNow();
+    } catch (e) {
+      if (e instanceof FetchError && e.status === 404) live.supported = false;
+      // Anything else (offline, 429, 5xx): silent; the next tick or the regular pull catches up.
+    } finally {
+      live.checking = false;
+    }
+  }
+
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
-  function scheduleSync(delay = 1500) {
+  /** After a change: soon, so linked devices see it within seconds (several quick saves still go together). */
+  function scheduleSync(delay = 600) {
     if (!prefs.enabled) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => void syncNow(), delay);
@@ -902,7 +955,13 @@ export function createBackup(opts: BackupOptions): Backup {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) void familyStep(false).finally(() => void syncNow());
     });
-    setInterval(() => !document.hidden && void syncNow(), pullEveryMs);
+    // Regular pull: every pullEveryMs against a server without live sync; with live sync a 5-minute safety net.
+    setInterval(() => {
+      if (document.hidden) return;
+      if (live.supported === true && Date.now() - prefs.lastSyncAt < SAFETY_PULL_MS) return;
+      void syncNow();
+    }, pullEveryMs);
+    if (liveEveryMs > 0) setInterval(() => void liveCheck(), liveEveryMs);
   }
 
   function forgetDevice() {
@@ -1047,6 +1106,7 @@ export function createBackup(opts: BackupOptions): Backup {
     createLinkCode,
     redeemLinkCode,
     linkCodeWaiting,
+    liveCheck,
     start,
     syncFamily: () => familyStep(true),
     exportFile,
@@ -1103,7 +1163,7 @@ export interface BackupKeysOptions {
    * the kit's useLocalStorage (and any 'storage' listener) picks up.
    */
   onRestore?: (keys: string[]) => void;
-  /** How often to look for changes (ms). Default 4000. */
+  /** How often to look for changes (ms). Default 2000. */
   scanEveryMs?: number;
 }
 
@@ -1474,8 +1534,8 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
       if (document.hidden) return;
       const before = backup.status().pending;
       scan();
-      if (backup.status().pending > before) backup.scheduleSync(2500);
-    }, options.scanEveryMs ?? 4000);
+      if (backup.status().pending > before) backup.scheduleSync(600);
+    }, options.scanEveryMs ?? 2000);
     (timer as { unref?: () => void }).unref?.();
     window.addEventListener('storage', onStorage);
   }

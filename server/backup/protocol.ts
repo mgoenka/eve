@@ -1,4 +1,4 @@
-// Synced from app-platform/ui-kit/utils/backupProtocol.ts. Do not edit here. VERSION 0146cdf 2026-12-01T23:17:54Z
+// Synced from app-platform/ui-kit/utils/backupProtocol.ts. Do not edit here. VERSION 501b7c9 2026-12-02T11:56:10Z
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 /**
  * Backup / sync wire format, shared by the browser engine (utils/backup.ts) and the server
@@ -30,6 +30,16 @@ export interface SyncResponse {
   cursor: number;
   records: SyncRecord[];
   more: boolean;
+  /**
+   * The space's change stamp as of this answer (live sync): GET /changed answers the same number until something is
+   * written to the space. Optional: older servers don't send it.
+   */
+  changed?: number;
+}
+
+/** GET <endpoint>/changed: the space's change stamp (0 when nothing was ever written). */
+export interface ChangedResponse {
+  changed: number;
 }
 
 export const LIMITS = {
@@ -193,12 +203,19 @@ export interface FamilyMine {
 /**
  * `publish`: what to write to a shared store (the website cookie) when this app knows better than it.
  * `own`: this app's record after the plan (Android: every app keeps its own copy for the others to read).
+ *
+ * Staying connected (Mohit, 2026-12-02: linked devices "should always remain connected"): an app that has USED its
+ * key (mine.key is non-null only then) moves to another key only when that record is a strictly newer explicit
+ * link or restore (f.at > mine.at). Equal strength never moves it: a key linked before link times were recorded
+ * (at = 0) must not lose a string tie-break to another app's self-made key, which would silently take the device
+ * out of the group it was linked to. An app with no used key adopts the family key whatever its strength. For the
+ * shared cookie, the record already there wins a tie, so it doesn't flip between apps.
  */
 export function planFamily(mine: FamilyMine, f: FamilyRecord | null): { adoptKey: string | null; at: number; setOn: boolean | null; onAt: number; publish: FamilyRecord | null; own: FamilyRecord | null } {
   let key = mine.key;
   let at = mine.at;
   let adoptKey: string | null = null;
-  if (f?.key && f.key !== key && (!key || f.at > at || (f.at === at && f.key < key))) {
+  if (f?.key && f.key !== key && (!key || f.at > at)) {
     adoptKey = f.key;
     key = f.key;
     at = f.at;
@@ -212,9 +229,18 @@ export function planFamily(mine: FamilyMine, f: FamilyRecord | null): { adoptKey
     onAt = f.onAt;
   }
   const mineNow: FamilyRecord = { key, at: key ? at : 0, on: onAt ? on : null, onAt: onAt || 0 };
-  const merged = mergeFamily([f, mineNow]);
+  // Key part: this app's only when it is strictly stronger (or the store has none); the switch: newest onAt.
+  const keyFromMine = !!key && (!f?.key || at > f.at);
+  const sw = mergeFamily([f, mineNow]);
+  const best: FamilyRecord = {
+    key: keyFromMine ? key : (f?.key ?? null),
+    at: keyFromMine ? (key ? at : 0) : (f?.key ? f.at : 0),
+    on: sw?.on ?? null,
+    onAt: sw?.onAt ?? 0,
+  };
   const same = (a: FamilyRecord | null, b: FamilyRecord | null) => !!a && !!b && a.key === b.key && a.at === b.at && a.on === b.on && a.onAt === b.onAt;
-  const own = merged && (merged.key || merged.onAt) ? merged : null;
-  const publish = own && !same(own, f) ? own : null;
+  const publish = (best.key || best.onAt) && !same(best, f) ? best : null;
+  // Android: each app's own record says what IT uses, so the others can see it (and its key outlives an uninstall).
+  const own = mineNow.key || mineNow.onAt ? mineNow : null;
   return { adoptKey, at, setOn, onAt, publish, own };
 }
