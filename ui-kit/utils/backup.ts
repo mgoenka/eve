@@ -9,9 +9,9 @@ import { nativeShell } from './nativeShell';
  * Local-first backup and sync (the engine behind BackupModal; Scorer's model, for any app).
  *
  * Everything lives on the device first. Records ({id, kind, updatedAt, data}) are pushed to the app's server
- * (server-kit/backup) under a private 32-character key, 0.6 s after each change, and pulled on open, when the
- * tab comes back, when the network returns and, live, within ~3 s of a change on another device (`liveEveryMs`: a
- * tiny GET /changed while visible; full sync only when the space's stamp moved; 5-minute safety pull). The newest change (updatedAt)
+ * (server-kit/backup) under a private 32-character key, 0.6 s after each change, and pulled when the app opens, when
+ * it comes back to the foreground and when the network returns. No timed polling by default (Mohit, 2026-12-02: sync
+ * on app open only); `pullEveryMs` / `liveEveryMs` opt in to a regular pull or a live /changed check. The newest change (updatedAt)
  * wins per record. A short one-use link code (or its QR) pairs another device; the recovery key restores a lost one.
  * "Export to file" / "Import from file" work without the cloud. Several tabs of the app on one device share the
  * records: each takes the others' changes (storage events, and before every save) and the backup switch.
@@ -61,14 +61,15 @@ export interface BackupOptions {
   cloud?: boolean;
   encrypt?: boolean;
   /**
-   * Regular pull while the page is visible. Default 60 s against a server without live sync; with live sync this is
-   * a safety net and runs every 5 minutes.
+   * Regular pull while the page is visible. Default 0: off (Mohit, 2026-12-02: sync on app open, on coming back to the
+   * foreground and when the network returns, no polling). With live sync on, it only runs if no sync for 5 minutes.
    */
   pullEveryMs?: number;
   /**
    * Live sync (docs/backup-family.md): while the page is visible and online, ask the server every `liveEveryMs`
    * whether anything changed in this key's space (a tiny GET), and sync at once when it did, so linked devices see
-   * each other's changes within a few seconds. Default 3000; 0 turns it off.
+   * each other's changes within a few seconds. Default 0: off (no polling, see pullEveryMs). `liveCheck()` still
+   * works when called.
    */
   liveEveryMs?: number;
   /**
@@ -243,8 +244,8 @@ export function createBackup(opts: BackupOptions): Backup {
   const keys = opts.storageKeys ?? { db: `${app}:backup:db:v1`, key: `${app}:backup:key:v1`, prefs: `${app}:backup:prefs:v1` };
   const cloud = opts.cloud !== false;
   const lazy = opts.lazy !== false;
-  const pullEveryMs = opts.pullEveryMs ?? 60_000;
-  const liveEveryMs = opts.liveEveryMs ?? 3_000;
+  const pullEveryMs = opts.pullEveryMs ?? 0;
+  const liveEveryMs = opts.liveEveryMs ?? 0;
   /** With live sync working, the regular pull is only a safety net. */
   const SAFETY_PULL_MS = 5 * 60_000;
   const switchMode = opts.switchMode ?? 'adopt';
@@ -747,7 +748,7 @@ export function createBackup(opts: BackupOptions): Backup {
   }
 
   async function liveCheck(): Promise<void> {
-    if (!liveEveryMs || live.supported === false || live.checking || running || paused || !prefs.enabled) return;
+    if (live.supported === false || live.checking || running || paused || !prefs.enabled) return;
     if ((typeof document !== 'undefined' && document.hidden) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
     if (!worthSyncing() || Date.now() < live.failedUntil) return;
     live.checking = true;
@@ -955,10 +956,10 @@ export function createBackup(opts: BackupOptions): Backup {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) void familyStep(false).finally(() => void syncNow());
     });
-    // Regular pull: every pullEveryMs against a server without live sync; with live sync a 5-minute safety net.
-    setInterval(() => {
+    // No timers by default (sync on open / foreground / online only). Opt-in: a regular pull, and a live check.
+    if (pullEveryMs > 0) setInterval(() => {
       if (document.hidden) return;
-      if (live.supported === true && Date.now() - prefs.lastSyncAt < SAFETY_PULL_MS) return;
+      if (liveEveryMs > 0 && live.supported === true && Date.now() - prefs.lastSyncAt < SAFETY_PULL_MS) return;
       void syncNow();
     }, pullEveryMs);
     if (liveEveryMs > 0) setInterval(() => void liveCheck(), liveEveryMs);
