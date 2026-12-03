@@ -178,6 +178,11 @@ export interface Backup {
    * server from before /link/status). BackupModal takes the code down once the other device used it.
    */
   linkCodeWaiting(code: string): Promise<boolean | null>;
+  /**
+   * Stop sharing with the other devices: this device moves to a new private key with a copy of everything it has
+   * (the old key stays with the other devices). Optional for app adapters (BackupModal hides Unlink without it).
+   */
+  unlink?(): Promise<void>;
   /** Check the other apps' shared backup now (start() does it, and again when the app comes back). */
   syncFamily(): Promise<void>;
   /** Start syncing (idempotent). */
@@ -905,6 +910,37 @@ export function createBackup(opts: BackupOptions): Backup {
     }
   }
 
+  /**
+   * Unlink (Mohit, 2026-12-04: "a way to unlink, so the apps can just be on their own"): this device leaves the
+   * backup it shares with other devices and starts its own under a new private key, keeping a copy of everything it
+   * has now (all of it goes up to the new key). The other devices keep the old key and everything in it; from now on
+   * nothing syncs between them. The family's apps on this device follow (the newer key wins), so the whole device
+   * unlinks, the same way linking one app links them all. Works offline: the copy goes up on the next sync.
+   */
+  function unlink(): Promise<void> {
+    const p = moveChain.then(async () => {
+      runBefore();
+      await running?.catch(() => undefined);
+      const k = randomKey();
+      safeSet(keys.key, k);
+      db.cursor = 0;
+      cursorKey = k;
+      live.stamp = null;
+      // A fresh space has none of this device's records: send every live one (deletions there are nothing to undo).
+      for (const r of Object.values(db.records)) if (!r.deleted) dirty.add(r.id);
+      prefs.at = Math.max(Date.now(), prefs.at + 1);
+      prefs.solo = false;
+      prefs.used = true;
+      savePrefs();
+      persistNow();
+      emit();
+      void familyStep(true);
+      await syncNow();
+    });
+    moveChain = p.catch(() => undefined);
+    return p;
+  }
+
   // ---------- backup family (docs/backup-family.md) ----------
   const family = cloud && opts.family !== false && hasWindow;
   let transport: FamilyTransport | null = null;
@@ -1128,6 +1164,7 @@ export function createBackup(opts: BackupOptions): Backup {
     createLinkCode,
     redeemLinkCode,
     linkCodeWaiting,
+    unlink,
     liveCheck,
     start,
     syncFamily: () => familyStep(true),
