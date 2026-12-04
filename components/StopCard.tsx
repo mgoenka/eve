@@ -3,7 +3,7 @@ import { MapPin, Clock, Footprints, Sparkles, BookOpen } from 'lucide-react';
 import type { ExperienceStop, StopKind } from '../types';
 import { STOP_KINDS } from '../constants';
 import { buildReservationLinks } from '../lib/reservations';
-import { ExternalLinkIcon, ImageIcon, ReportContentButton, SparklesIcon, RetryIcon, openCreditsSheet, speculativeAiAllowed, useCredits } from '../ui-kit';
+import { DeleteIcon, ExternalLinkIcon, ImageIcon, ReportContentButton, SparklesIcon, RetryIcon, openCreditsSheet, speculativeAiAllowed, useCredits } from '../ui-kit';
 import { checkReservations } from '../services/eveService';
 
 interface Props {
@@ -21,6 +21,8 @@ interface Props {
   onShowImage?: () => void;
   /** The background booking check answered (kept with the stop so a restored page shows the same links). */
   onAvailability?: (a: AvailabilityMap) => void;
+  /** Take this stop out of the evening (no AI; the later stops move up). Left out when it can't be removed now. */
+  onRemove?: () => void;
 }
 
 const RESERVABLE_KINDS: StopKind[] = ['dinner', 'dessert', 'drink', 'live_music'];
@@ -55,7 +57,7 @@ const KIND_GRADIENTS: Record<StopKind, { from: string; via: string; to: string }
   activity: { from: 'from-emerald-500/25', via: 'via-teal-500/25', to: 'to-amber-400/25' },
 };
 
-export function StopCard({ stop, index, city, whenISO, startTime, party, highlighted, dimmed, onRetryImage, onShowImage, onAvailability }: Props) {
+export function StopCard({ stop, index, city, whenISO, startTime, party, highlighted, dimmed, onRetryImage, onShowImage, onAvailability, onRemove }: Props) {
   const kindMeta = STOP_KINDS.find((k) => k.kind === stop.kind);
   const grad = KIND_GRADIENTS[stop.kind] || KIND_GRADIENTS.dinner;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stop.name} ${city || ''}`.trim())}`;
@@ -286,16 +288,29 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
               </span>
             )}
           </div>
-          <a
-            href={mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
-          >
-            <MapPin size={10} />
-            Maps
-            <ExternalLinkIcon size={9} />
-          </a>
+          <div className="flex items-center gap-2 shrink-0">
+            {onRemove && (
+              <button
+                type="button"
+                onClick={onRemove}
+                aria-label={`Remove ${stop.name} from the evening`}
+                title="Remove this stop"
+                className="hit-44 relative inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/15 hover:border-eve-rose/50 text-eve-cream/60 hover:text-eve-rose transition-colors outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
+              >
+                <DeleteIcon size={12} />
+              </button>
+            )}
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
+            >
+              <MapPin size={10} />
+              Maps
+              <ExternalLinkIcon size={9} />
+            </a>
+          </div>
         </div>
 
         {/* Reservation deep links — only show platforms that actually list

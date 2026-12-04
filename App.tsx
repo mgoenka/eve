@@ -47,11 +47,12 @@ const APP_RULES: RuleSection[] = [
       'Ask for changes in the chat ("swap dessert for live music") or tap a tweak chip: More upscale, More casual, Earlier, Vegan only or Cheaper.',
       'A tweak chip adjusts the evening you have, it never starts over: the same number of stops in the same order, in the same area and vibe. Eve keeps the stops that already fit and swaps the rest for nearby places of the same kind. Earlier moves the whole evening an hour earlier and keeps the places (the start time on the form moves too). Cheaper also halves the budget per person on the form, and Vegan only adds vegan to the dietary needs.',
       'After any change, stops Eve kept keep their pictures, and her story and narration are rewritten for the new evening.',
+      'Not going to one of the stops? Tap the trash button next to its Maps link to take it out: it costs nothing and works offline. The stops before it keep their times and the ones after it move up; Undo puts it back. An evening keeps at least two stops.',
       'Planning the same evening twice in a row gets you a fresh set of ideas.',
       'Share (the share icon) sends a link with the whole plan (on a computer it copies the plan and the link together), so friends see the same evening; the message gives the date and lists each stop with its time, so a group chat can read the plan without opening it. The link never carries what you typed in the request box. A friend who opens it can tap Plan your own evening to start fresh. The pencil (on a phone: ⋯, then Edit plan) takes you back to the form.',
       'Add to calendar (the calendar icon) saves the evening as a calendar file: one event per stop at its arrival time, on the evening’s date (today if it has none). It is made on your device; nothing is sent.',
       'On the evening itself, a line under the date tells you where you should be: "Starts in 45 min", "Now: …" with the next stop’s time, or "Next: … in 10 min". Tap it to jump to that stop; Maps next to it gives directions to the stop you’re heading to. It uses your device’s clock; nothing is sent. A reopened evening keeps its own date (after midnight it is still that night).',
-      'Your last six evenings are saved on this device under Your recent evenings. Tap one to reopen it (pictures already painted on this device come back without a new painting), or its trash button to remove it.',
+      'Your last six evenings are saved on this device under Your recent evenings. Tap one to reopen it (pictures already painted on this device come back without a new painting), or its trash button to remove it. Evenings still to come are listed first, soonest first, with their day and start time; on the night itself the line says "Starts in 45 min" or which stop you should be at.',
     ],
   },
   {
@@ -100,6 +101,7 @@ const APP_RULES: RuleSection[] = [
     items: [
       'There is no sign-in. Recent evenings and your restaurant profile are kept on this device and backed up to the cloud under a private key (the cloud button at the top of the planner, or ⋯ then Sync on a phone; you can turn it off there). Pictures stay on this device.',
       'New phone or the website? On the old device tap the cloud, then Get a link code, and enter the code (or scan the QR) on the new one. Lost the phone? Restore with your recovery key from the same screen. Export to file and Import from file work without the cloud.',
+      'Unlink this device (same screen, once it has backed up) stops sharing with your other devices: this one keeps its own copy of your evenings under a new recovery key, and the others keep theirs. Link again any time with a new code.',
       'Specials you publish to Eve diners, and an Instagram connection, are stored on Eve’s server and linked to this device.',
       'Settings (the gear) → Delete my account and data removes all of it, the cloud backup too, and resets Eve on this device.',
       'With Settings → Use this device’s AI on, phones and browsers with their own AI write Eve’s lines, story, narration, replies and restaurant copy on the device, free (no Sparks). Plans, pictures, the menu card and her voice still use Eve’s server.',

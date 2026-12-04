@@ -56,7 +56,8 @@ import type { DinerSnapshot } from '../services/dinerSnapshot';
 import { getPicture, pictureKey, putPicture } from '../services/stopPictures';
 import { isEcho } from '../lib/evePrompts';
 import { eveningIcs } from '../lib/ics';
-import { eveningNow, minutesText } from '../lib/tonight';
+import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
+import { MIN_STOPS, removeStop } from '../lib/planEdit';
 import { StopCard } from './StopCard';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
@@ -235,6 +236,21 @@ function storyBeats(story: EveStory | null, stopCount: number): StoryBeat[] {
 function clockLabel(hhmm: string): string {
   const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10) || 0);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+/**
+ * The second line of a recent evening: one still to come says when ("Tonight · 7:30 PM", "Sat, Dec 6 · 8 PM", or on
+ * the night "Starts in 45 min" / "Now: …"); one that's over says how many stops and when it was planned.
+ */
+function recentWhen(e: SavedEvening, now: Date): string {
+  if (eveningAhead(e.whenISO, e.stops, now)) {
+    const live = eveningNow(e.whenISO, e.stops, now);
+    if (live?.state === 'soon') return `Starts in ${minutesText(live.minutes)}`;
+    if (live?.state === 'at') return `Now: ${e.stops[live.stop]!.name}`;
+    if (live?.state === 'between') return `Next: ${e.stops[live.next]!.name} in ${minutesText(live.minutes)}`;
+    return [formatDate(e.whenISO), e.stops[0]?.approxArrival].filter(Boolean).join(' · ');
+  }
+  return `${e.stops.length} ${e.stops.length === 1 ? 'stop' : 'stops'} · ${timeAgo(e.savedAt)}`;
 }
 
 function timeAgo(ts: number): string {
@@ -1868,6 +1884,61 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
 
   refineEveningRef.current = refineEvening;
 
+  // Remove a stop from the evening, free and offline (no AI): the later stops move up, Undo puts it back. Her story
+  // and narration described the old evening, so they go; the story is written again the way it is after a tweak.
+  const removeStopAt = useCallback(
+    (i: number) => {
+      if (refining || phase !== 'ready') return;
+      const next = removeStop(stops, i);
+      if (next === stops) return;
+      const gone = stops[i]!;
+      const before = { stops, story, narrationAudio, narrationText: narrationText_, narrationKey, outro: eveOutroText };
+      walkingCancelRef.current = true;
+      setWalkingIdx(-1);
+      setStops(next);
+      setStory(null);
+      setNarrationAudio(null);
+      setNarrationText('');
+      setNarrationKey('');
+      setPlaying(false);
+      try {
+        audioRef.current?.pause();
+      } catch {}
+      setEveOutroText('');
+      trackPulse('use', 'remove-stop');
+      loadStory({
+        title: planTitle,
+        stops: next.map((st) => ({ name: st.name, kind: st.kind, oneLineVibe: st.oneLineVibe, signatureItem: st.signatureItem })),
+        vibe,
+        city,
+        party,
+      })
+        .then((st) => {
+          if (!cancelRef.current) setStory(st);
+        })
+        .catch(() => {});
+      toast.info(`Removed ${gone.name}. The stops after it moved up.`, {
+        id: 'eve-remove-stop',
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            storySeqRef.current++; // a story still being written for the shorter evening must not land
+            setStoryPending(false);
+            setStops(before.stops);
+            setStory(before.story);
+            setNarrationAudio(before.narrationAudio);
+            setNarrationText(before.narrationText);
+            setNarrationKey(before.narrationKey);
+            setEveOutroText(before.outro);
+          },
+        },
+      });
+    },
+    [refining, phase, stops, story, narrationAudio, narrationText_, narrationKey, eveOutroText, planTitle, vibe, city, party, loadStory, toast]
+  );
+  // A picture being painted lands by its card's place, so stops stay put until it has.
+  const canRemoveStops = phase === 'ready' && !refining && stops.length > MIN_STOPS && !stops.some((st) => st.status === 'generating');
+
   const sendChat = useCallback(() => {
     const msg = chatInput.trim();
     if (!msg || refining) return;
@@ -2015,11 +2086,14 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
 
   // "Now" on the evening itself (device clock): updated every minute while a plan is on screen.
   const [clock, setClock] = useState(() => Date.now());
+  // Also on the home screen while one of Your recent evenings is still to come (its line says "Starts in …").
+  const recentAhead = recentEvenings.some((e) => eveningAhead(e.whenISO, e.stops));
   useEffect(() => {
-    if (phase !== 'ready' || stops.length === 0) return;
+    if ((phase !== 'ready' || stops.length === 0) && !recentAhead) return;
+    setClock(Date.now());
     const t = setInterval(() => setClock(Date.now()), 60_000);
     return () => clearInterval(t);
-  }, [phase, stops.length]);
+  }, [phase, stops.length, recentAhead]);
   const now = useMemo(
     () => (phase === 'ready' ? eveningNow(/^\d{4}-\d{2}-\d{2}$/.test(whenISO || '') ? whenISO : todayISO(), stops, new Date(clock)) : null),
     [phase, whenISO, stops, clock],
@@ -2286,7 +2360,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 Your recent evenings
               </h2>
               <ul className="flex flex-wrap justify-center gap-2">
-                {recentEvenings.map((e) => (
+                {upcomingFirst(recentEvenings, new Date(clock)).map((e) => (
                   <li key={e.id} className="flex items-stretch max-w-full rounded-full border border-white/10 bg-white/[0.04] hover:border-eve-gold/40 transition-colors">
                     <button
                       onClick={() => restoreEvening(e)}
@@ -2295,7 +2369,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     >
                       <span className="block truncate max-w-[16rem] text-[13px] font-serif italic text-eve-cream/90">{e.title}</span>
                       <span className="block truncate max-w-[16rem] text-[11px] text-eve-cream/55">
-                        {(e.city || '').split(',')[0]} · {e.stops.length} {e.stops.length === 1 ? 'stop' : 'stops'} · {timeAgo(e.savedAt)}
+                        {(e.city || '').split(',')[0]} · {recentWhen(e, new Date(clock))}
                       </span>
                     </button>
                     <button
@@ -2943,6 +3017,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   onAvailability={(a) =>
                     setStops((prev) => prev.map((st, idx) => (idx === i && st.name === stop.name ? { ...st, availability: a } : st)))
                   }
+                  {...(canRemoveStops ? { onRemove: () => removeStopAt(i) } : {})}
                 />
                 {sceneText && (
                   <div
