@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { cx } from '../utils/cx';
-import { createNumberDraft, parseTypedNumber } from '../utils/typedNumber';
+import { createNumberDraft, draftOwnsEscape, parseTypedNumber } from '../utils/typedNumber';
 
 /**
  * The number between − and + in a stepper: it reads as plain text and can be tapped to type a value
@@ -81,7 +81,9 @@ export function EditableNumber({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={onKey}
-      data-mg-own-escape={editing ? '' : undefined}
+      // Escape is this field's only while something new is typed (it puts the old number back); with nothing changed,
+      // the dialog it sits in gets it and closes (a dialog whose first field is a number took two Escapes).
+      data-mg-own-escape={draftOwnsEscape(draft, value) ? '' : undefined}
       size={Math.max(1, String(max).length)}
       className={cx(
         'bg-transparent text-center tabular-nums outline-none rounded-md cursor-text border border-transparent',

@@ -36,3 +36,12 @@ export function createNumberDraft() {
     cancel() { draft = null; },
   };
 }
+
+/**
+ * Whether Escape belongs to the field (it puts the old number back) rather than to the dialog around it: only while
+ * a draft differs from the value. Focusing the field alone (the first field of a dialog) must not cost a second
+ * Escape to close the dialog.
+ */
+export function draftOwnsEscape(draft: string | null, value: number): boolean {
+  return draft !== null && draft !== String(value);
+}

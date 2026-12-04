@@ -2,7 +2,7 @@
 import { FetchError, fetchJson } from './fetchJson';
 import { RESET_SAVED_DATA_EVENT, matchesKeyPattern, safeGet, safeRemove, safeSet, type ResetSavedDataDetail } from './storage';
 import { showToast } from './toastBus';
-import { KEY_ALPHABET, KEY_LENGTH, LIMITS, cleanFamilyRecord, cleanRecord, mergeFamily, normalizeKey, parseBackupFile, planFamily, randomCode, type BackupFile, type FamilyRecord, type SyncRecord, type SyncResponse } from './backupProtocol';
+import { KEY_ALPHABET, KEY_LENGTH, LIMITS, cleanFamilyRecord, cleanRecord, mergeFamily, normalizeKey, normalizeLinkCode, parseBackupFile, planFamily, randomCode, type BackupFile, type FamilyRecord, type SyncRecord, type SyncResponse } from './backupProtocol';
 import { nativeShell } from './nativeShell';
 
 /**
@@ -40,6 +40,13 @@ export interface BackupStatus {
   error?: string;
   /** False when this app backs up to files only. */
   cloud: boolean;
+  /**
+   * Whether this device's key is (or may be) shared with another device: true after a link (either side) or a
+   * restore, false for a key only this device has (never linked, or just unlinked), null when it can't be known (a
+   * device that synced before this was recorded and never moved its key: it may have made a link code). Optional:
+   * a hand-made Backup may leave it out (BackupModal then shows Unlink as before).
+   */
+  shared?: boolean | null;
 }
 
 export type ApplyReason = 'sync' | 'restore';
@@ -218,6 +225,11 @@ interface Persisted {
    * is stale and must not bring the forgotten records back; a copy from after it means this tab must start over too.
    */
   gen?: number;
+  /**
+   * Which key the "not backed up yet" marks are about (a hash of it; missing in copies from older app versions).
+   * After Unlink or a link in one tab, the other tabs' "backed up" marks are about the old key's space.
+   */
+  k?: string;
 }
 
 const enc = new TextEncoder();
@@ -264,7 +276,7 @@ export function createBackup(opts: BackupOptions): Backup {
       if (raw) {
         const p = JSON.parse(raw) as Persisted;
         if (p && p.records && typeof p.records === 'object' && !Array.isArray(p.records) && Array.isArray(p.dirty) && typeof p.cursor === 'number') {
-          return { records: p.records, dirty: p.dirty, cursor: p.cursor, gen: Number.isFinite(p.gen) ? Number(p.gen) : 0 };
+          return { records: p.records, dirty: p.dirty, cursor: p.cursor, gen: Number.isFinite(p.gen) ? Number(p.gen) : 0, ...(typeof p.k === 'string' ? { k: p.k } : {}) };
         }
       }
     } catch {
@@ -278,13 +290,17 @@ export function createBackup(opts: BackupOptions): Backup {
     return parseDb(raw) ?? { records: {}, dirty: [], cursor: 0, gen: 0 };
   };
 
-  type Prefs = { enabled: boolean; lastSyncAt: number; used: boolean; at: number; onAt: number; solo: boolean };
+  // shared: see BackupStatus.shared (null = unknown). It belongs to the key: a newer `at` (key move) brings its own.
+  type Prefs = { enabled: boolean; lastSyncAt: number; used: boolean; at: number; onAt: number; solo: boolean; shared: boolean | null };
+  /** Before `shared` was recorded: a moved key (link, restore, family) may be shared; one never synced is not. */
+  const guessShared = (p: Partial<Prefs>): boolean | null => ((p.at ?? 0) > 0 ? true : p.lastSyncAt || p.used ? null : false);
   const parsePrefs = (raw: string | null): Prefs => {
     try {
       const p = JSON.parse(raw || '{}') as Partial<Prefs>;
-      return { enabled: cloud && (p.enabled ?? opts.defaultEnabled ?? true), lastSyncAt: p.lastSyncAt ?? 0, used: !!p.used, at: p.at ?? 0, onAt: p.onAt ?? 0, solo: !!p.solo };
+      const shared = typeof p.shared === 'boolean' ? p.shared : guessShared(p);
+      return { enabled: cloud && (p.enabled ?? opts.defaultEnabled ?? true), lastSyncAt: p.lastSyncAt ?? 0, used: !!p.used, at: p.at ?? 0, onAt: p.onAt ?? 0, solo: !!p.solo, shared };
     } catch {
-      return { enabled: cloud && (opts.defaultEnabled ?? true), lastSyncAt: 0, used: false, at: 0, onAt: 0, solo: false };
+      return { enabled: cloud && (opts.defaultEnabled ?? true), lastSyncAt: 0, used: false, at: 0, onAt: 0, solo: false, shared: false };
     }
   };
   const prefs: Prefs = parsePrefs((lastPrefsText = safeGet(keys.prefs)));
@@ -303,6 +319,9 @@ export function createBackup(opts: BackupOptions): Backup {
     if (o.at > prefs.at) {
       prefs.at = o.at;
       prefs.solo = o.solo;
+      prefs.shared = o.shared;
+    } else if (o.at === prefs.at && o.shared === true) {
+      prefs.shared = true; // the other tab made a link code for this same key
     }
     prefs.used ||= o.used;
     prefs.lastSyncAt = Math.max(prefs.lastSyncAt, o.lastSyncAt);
@@ -336,6 +355,7 @@ export function createBackup(opts: BackupOptions): Backup {
   // when a tab left open on another screen saved; offline or with the backup off, it was gone for good).
   /** The key db.cursor belongs to (another tab may link / restore another key: then pull that one from the start). */
   let cursorKey: string | null = normalizeKey(safeGet(keys.key) ?? '');
+  const keyTag = (k: string | null | undefined) => (k ? hashString(k) : '');
   /**
    * Another tab forgot the backup on this device (account deletion / "forget") at `gen`: this tab drops its records
    * too, except changes made here after that moment (`keepAfter`) and not backed up yet (0: the moment is unknown).
@@ -367,22 +387,40 @@ export function createBackup(opts: BackupOptions): Backup {
     if (og < (db.gen ?? 0)) return { got, ahead: true };
     if (og > (db.gen ?? 0)) startedOverElsewhere(og);
     const theirDirty = new Set(other.dirty);
+    // Unlink / a link in one tab moves the device to another key; the tabs hear about it at different times.
+    const stored = normalizeKey(safeGet(keys.key) ?? '');
+    const myTag = keyTag(cursorKey);
+    // That tab's marks are about the key in use and this tab's about an older one: its marks are the true ones.
+    const follow = other.k !== undefined && other.k !== myTag && other.k === keyTag(stored);
+    // That tab has not heard of the move yet: what it calls backed up went to the old key's space only.
+    const stale = other.k !== undefined && other.k !== myTag && myTag === keyTag(stored);
     for (const [id, r] of Object.entries(other.records)) {
       if (!r || typeof r !== 'object' || r.id !== id || typeof r.updatedAt !== 'number') continue;
       const mine = db.records[id];
       if (!mine || r.updatedAt > mine.updatedAt) {
         db.records[id] = r;
-        if (theirDirty.has(id)) dirty.add(id);
+        if (theirDirty.has(id) || stale) dirty.add(id);
         else dirty.delete(id);
         got.push(r);
-      } else if (r.updatedAt === mine.updatedAt && !theirDirty.has(id)) {
-        dirty.delete(id); // the same version, which that tab (or a pull) has already backed up
-      }
+      } else if (r.updatedAt === mine.updatedAt) {
+        if (theirDirty.has(id)) {
+          if (follow || stale) dirty.add(id);
+        } else if (!stale) dirty.delete(id); // the same version, which that tab (or a pull) has already backed up
+      } else if (follow) dirty.add(id); // this tab's newer copy is not in the space now in use
     }
     let ahead = false;
     for (const [id, r] of Object.entries(db.records)) {
       const theirs = other.records[id];
-      if (!theirs || theirs.updatedAt < r.updatedAt) { ahead = true; break; }
+      if (!theirs || theirs.updatedAt < r.updatedAt) {
+        ahead = true;
+        if (!follow) break;
+        if (!theirs) dirty.add(id); // only this tab had it: not in the space now in use either
+      }
+    }
+    if (follow) {
+      cursorKey = stored;
+      db.cursor = 0;
+      live.stamp = null;
     }
     return { got, ahead };
   }
@@ -410,6 +448,7 @@ export function createBackup(opts: BackupOptions): Backup {
       else got = absorb(cur).got;
     }
     db.dirty = [...dirty];
+    db.k = keyTag(cursorKey);
     const text = JSON.stringify(db);
     const ok = safeSet(keys.db, text);
     if (ok) lastDbText = text;
@@ -539,35 +578,35 @@ export function createBackup(opts: BackupOptions): Backup {
     return fresh;
   }
   let tokenFor: { key: string; token: Promise<string> } | null = null;
-  const authToken = (): Promise<string> => {
-    const key = getKey();
+  // Each takes the key it works for: a sync keeps the key it started with even if Unlink / a link in another tab
+  // moves this device to another one while it runs (records sealed for one space never go up to another).
+  const authToken = (key = getKey()): Promise<string> => {
     if (!opts.encrypt) return Promise.resolve(key);
     if (tokenFor?.key !== key) tokenFor = { key, token: authTokenFor(app, key) };
     return tokenFor.token;
   };
   let aesFor: { key: string; aes: Promise<CryptoKey> } | null = null;
-  const aes = () => {
-    const key = getKey();
+  const aes = (key = getKey()) => {
     if (aesFor?.key !== key) aesFor = { key, aes: hkdf(key, `${app}:data`, 'aes') as Promise<CryptoKey> };
     return aesFor.aes;
   };
-  async function seal(r: SyncRecord, data: unknown): Promise<SyncRecord> {
+  async function seal(r: SyncRecord, data: unknown, key = getKey()): Promise<SyncRecord> {
     if (r.deleted) return { id: r.id, kind: r.kind, updatedAt: r.updatedAt, deleted: true, data: null };
     if (!opts.encrypt) return { id: r.id, kind: r.kind, updatedAt: r.updatedAt, data };
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`${app}:${r.id}`) }, await aes(), enc.encode(JSON.stringify(data))));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`${app}:${r.id}`) }, await aes(key), enc.encode(JSON.stringify(data))));
     const both = new Uint8Array(iv.length + ct.length);
     both.set(iv);
     both.set(ct, iv.length);
     return { id: r.id, kind: r.kind, updatedAt: r.updatedAt, data: { $e: b64(both) } };
   }
-  async function open(r: SyncRecord): Promise<SyncRecord | null> {
+  async function open(r: SyncRecord, key = getKey()): Promise<SyncRecord | null> {
     if (r.deleted || !opts.encrypt) return r;
     const e = (r.data as { $e?: unknown } | null)?.$e;
     if (typeof e !== 'string') return null;
     try {
       const both = unb64(e);
-      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: both.subarray(0, 12), additionalData: enc.encode(`${app}:${r.id}`) }, await aes(), both.subarray(12));
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: both.subarray(0, 12), additionalData: enc.encode(`${app}:${r.id}`) }, await aes(key), both.subarray(12));
       return { ...r, data: JSON.parse(new TextDecoder().decode(pt)) };
     } catch {
       return null;
@@ -651,11 +690,20 @@ export function createBackup(opts: BackupOptions): Backup {
     // Another tab linked / restored another key: this tab's cursor is the old key's, so pull the new one from the start.
     const syncKey = getKey();
     if (cursorKey !== syncKey) {
+      // Take that tab's copy first: after an Unlink there, its marks say what the new space still needs.
+      const cur = safeGet(keys.db);
+      if (cur !== null && cur !== lastDbText) {
+        const { got: theirs } = absorb(cur);
+        lastDbText = cur;
+        absorbed(theirs);
+      }
+    }
+    if (cursorKey !== syncKey) {
       db.cursor = 0;
       cursorKey = syncKey;
     }
     try {
-      const token = await authToken();
+      const token = await authToken(syncKey);
       let rounds = 0;
       let more = true;
       while ((dirty.size || more) && rounds++ < 200) {
@@ -674,7 +722,7 @@ export function createBackup(opts: BackupOptions): Backup {
             dirty.delete(id);
             continue;
           }
-          const wire = await seal(r, data);
+          const wire = await seal(r, data, syncKey);
           const size = JSON.stringify(wire.data).length;
           if (size > LIMITS.dataBytes) {
             // Too big for one record: it stays on this device (and in exported files).
@@ -712,17 +760,22 @@ export function createBackup(opts: BackupOptions): Backup {
           state = prefs.enabled ? 'idle' : 'off';
           return;
         }
-        for (const [id, at] of sentAt) if (db.records[id]?.updatedAt === at) dirty.delete(id);
+        // Unlink (or a link in another tab) moved this device to another key while this request was out: what it sent
+        // reached the old space only, so it stays "not backed up yet" for the new one, and so does anything newer it
+        // brought back (this device had it when it left).
+        const moved = normalizeKey(safeGet(keys.key) ?? '') !== syncKey;
+        if (!moved) for (const [id, at] of sentAt) if (db.records[id]?.updatedAt === at) dirty.delete(id);
         for (const raw of res.records ?? []) {
           const clean = cleanRecord(raw, opts.kinds);
-          const r = clean && migrateRec(await open(clean));
+          const r = clean && migrateRec(await open(clean, syncKey));
           if (!r) continue;
           const local = db.records[r.id];
           if (adopting) adopting.add(r.id);
           if (adopting || !local || r.updatedAt > local.updatedAt || (r.updatedAt === local.updatedAt && !dirty.has(r.id))) {
             const same = !!local && local.updatedAt === r.updatedAt && !!local.deleted === !!r.deleted;
             store(r);
-            dirty.delete(r.id);
+            if (moved && !r.deleted && !adopting) dirty.add(r.id);
+            else dirty.delete(r.id);
             // A copy we already have (pulls overlap by a few seconds) is not news for the app.
             if (!same || adopting) got.push(r);
           }
@@ -730,6 +783,10 @@ export function createBackup(opts: BackupOptions): Backup {
         if (typeof res.cursor === 'number' && cursorKey === syncKey) db.cursor = res.cursor;
         if (typeof res.changed === 'number' && cursorKey === syncKey) live.stamp = { key: syncKey, v: res.changed };
         more = !!res.more;
+        if (moved) {
+          again = true; // the next round syncs the key now in use
+          break;
+        }
         if (!batch.length && !more) break;
       }
       prefs.lastSyncAt = Date.now();
@@ -815,7 +872,9 @@ export function createBackup(opts: BackupOptions): Backup {
       // Linking / restoring turns the backup on: that is the person's switch too (or an older "off" elsewhere wins).
       prefs.at = prefs.onAt = Date.now();
       prefs.solo = false;
+      prefs.shared = true; // a link or a restore: another device has (or had) this key
       savePrefs();
+      emit();
       void familyStep(true);
     }
     return ok;
@@ -882,13 +941,26 @@ export function createBackup(opts: BackupOptions): Backup {
     return true;
   }
 
+  /** Codes this page made, with the key each one hands out. */
+  const madeCodes = new Map<string, string>();
   async function createLinkCode() {
     runBefore();
     prefs.used = true;
     savePrefs();
     await syncNow();
     // The joining device needs the real key (encrypted spaces: the server only knows the derived token).
-    return fetchJson<{ code: string; expiresAt: number }>(`${endpoint}/link/create`, { method: 'POST', headers: { [keyHeader]: getKey() }, body: {}, timeoutMs: 12000 });
+    const key = getKey();
+    const made = await fetchJson<{ code: string; expiresAt: number }>(`${endpoint}/link/create`, { method: 'POST', headers: { [keyHeader]: key }, body: {}, timeoutMs: 12000 });
+    if (made && typeof made.code === 'string') {
+      madeCodes.set(normalizeLinkCode(made.code) ?? made.code, key);
+      // Handing out the key: count it as shared at once (the "used?" check may never run if the screen closes).
+      if (getKey() === key && prefs.shared !== true) {
+        prefs.shared = true;
+        savePrefs();
+        emit();
+      }
+    }
+    return made;
   }
 
   async function redeemLinkCode(code: string): Promise<boolean | null> {
@@ -902,8 +974,18 @@ export function createBackup(opts: BackupOptions): Backup {
   }
 
   async function linkCodeWaiting(code: string): Promise<boolean | null> {
+    // This device left the key that code hands out (Unlink, or a link / restore here or in another tab): the server
+    // would say "not waiting" for the new key, which reads as "used" (a false "Linked!"). Unknown instead.
+    const madeWith = madeCodes.get(normalizeLinkCode(code) ?? code);
+    const key = getKey();
+    if (madeWith && madeWith !== key) return null;
     try {
-      const { waiting } = await fetchJson<{ waiting: boolean }>(`${endpoint}/link/status`, { method: 'POST', headers: { [keyHeader]: getKey() }, body: { code }, timeoutMs: 8000 });
+      const { waiting } = await fetchJson<{ waiting: boolean }>(`${endpoint}/link/status`, { method: 'POST', headers: { [keyHeader]: key }, body: { code }, timeoutMs: 8000 });
+      if (waiting === false && madeWith === key && getKey() === key && prefs.shared !== true) {
+        prefs.shared = true; // another device took this key with the code
+        savePrefs();
+        emit();
+      }
       return typeof waiting === 'boolean' ? waiting : null;
     } catch {
       return null;
@@ -917,7 +999,10 @@ export function createBackup(opts: BackupOptions): Backup {
    * nothing syncs between them. The family's apps on this device follow (the newer key wins), so the whole device
    * unlinks, the same way linking one app links them all. Works offline: the copy goes up on the next sync.
    */
+  /** The Unlink in progress: a second tap (or another caller) waits for it instead of making a second new key. */
+  let unlinking: Promise<void> | null = null;
   function unlink(): Promise<void> {
+    if (unlinking) return unlinking;
     const p = moveChain.then(async () => {
       runBefore();
       await running?.catch(() => undefined);
@@ -931,6 +1016,7 @@ export function createBackup(opts: BackupOptions): Backup {
       prefs.at = Math.max(Date.now(), prefs.at + 1);
       prefs.solo = false;
       prefs.used = true;
+      prefs.shared = false; // the new key is this device's alone
       savePrefs();
       persistNow();
       emit();
@@ -938,13 +1024,16 @@ export function createBackup(opts: BackupOptions): Backup {
       await syncNow();
     });
     moveChain = p.catch(() => undefined);
-    return p;
+    unlinking = p.finally(() => (unlinking = null));
+    return unlinking;
   }
 
   // ---------- backup family (docs/backup-family.md) ----------
   const family = cloud && opts.family !== false && hasWindow;
   let transport: FamilyTransport | null = null;
   let famRunning: Promise<void> | null = null;
+  /** A forced step asked for while one was running (Unlink's new key): run once more right after it. */
+  let famAgain = false;
   let famLast = 0;
   let famPublishedAfterSync = false;
   /** This app's key if it has really used one (a key nobody synced with and no records is not worth sharing). */
@@ -954,7 +1043,10 @@ export function createBackup(opts: BackupOptions): Backup {
   };
   function familyStep(force: boolean): Promise<void> {
     if (!family || prefs.solo) return Promise.resolve();
-    if (famRunning) return famRunning;
+    if (famRunning) {
+      if (force) famAgain = true;
+      return famRunning;
+    }
     if (!force && Date.now() - famLast < 5 * 60_000) return Promise.resolve();
     famLast = Date.now();
     famRunning = (async () => {
@@ -964,7 +1056,11 @@ export function createBackup(opts: BackupOptions): Backup {
         const plan = planFamily({ key: usedKey(), at: prefs.at, on: prefs.enabled, onAt: prefs.onAt }, f);
         if (plan.adoptKey && (await moveToKey(plan.adoptKey, false))) {
           prefs.at = plan.at;
+          // A key another app here linked or restored (at > 0) may be on other devices; at 0 is one an app here made.
+          // (An Unlink in another app also has at > 0: Unlink then shows here too, which only costs a needless offer.)
+          prefs.shared = plan.at > 0;
           savePrefs();
+          emit();
         }
         if (plan.setOn !== null) {
           prefs.onAt = plan.onAt;
@@ -981,6 +1077,10 @@ export function createBackup(opts: BackupOptions): Backup {
         console.warn('[backup] family', (e as Error)?.message ?? e);
       } finally {
         famRunning = null;
+        if (famAgain) {
+          famAgain = false;
+          setTimeout(() => void familyStep(true), 0);
+        }
       }
     })();
     return famRunning;
@@ -1038,6 +1138,7 @@ export function createBackup(opts: BackupOptions): Backup {
     prefs.used = false;
     prefs.at = 0;
     prefs.onAt = 0;
+    prefs.shared = false;
     // Leave the family here until the person links or restores again (or this would rejoin at once).
     prefs.solo = family;
     if (family) savePrefs();
@@ -1068,6 +1169,9 @@ export function createBackup(opts: BackupOptions): Backup {
     paused = true;
     clearTimeout(syncTimer);
     try {
+      // A key move already asked for (Unlink, a link, the family adopting a key) finishes first, so the erase reaches
+      // the key this device ends up on and never the one it is leaving (the other devices' backup).
+      await moveChain;
       await running?.catch(() => undefined);
       if (cloud && (prefs.used || db.cursor > 0)) {
         await fetchJson(`${endpoint}/erase`, { method: 'POST', headers: { [keyHeader]: await authToken() }, body: {}, timeoutMs: 20000, retries: 1 });
@@ -1135,6 +1239,7 @@ export function createBackup(opts: BackupOptions): Backup {
         pending: dirty.size,
         count: liveCount(),
         cloud,
+        shared: prefs.shared,
         ...(lastError ? { error: lastError } : {}),
       }),
     subscribe(fn) {

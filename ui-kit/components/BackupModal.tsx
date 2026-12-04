@@ -54,10 +54,16 @@ export interface BackupModalProps {
   linkNote?: string;
   /** Line under "Unlink this device". Default: it stops syncing, and this device keeps a copy under a new key. */
   unlinkNote?: string;
+  /** The "Unlink this device?" confirm text. Default: what stops syncing and that nothing is deleted. */
+  unlinkConfirmMessage?: string;
+  /** Toast after unlinking. Default "Unlinked. This device has its own backup now, with a new recovery key." */
+  unlinkedMessage?: string;
+  /** Line shown where the Unlink button was, right after unlinking. Default: own backup now, link again with a code. */
+  unlinkedNote?: string;
 }
 
 /** Cloud backup (switch, link code + QR, recovery key) and file export / import, for a createBackup() engine. */
-export function BackupModal({ open, onClose, backup, initialCode, title, what, noun, restoredMessage, files = true, linkNote, unlinkNote }: BackupModalProps) {
+export function BackupModal({ open, onClose, backup, initialCode, title, what, noun, restoredMessage, files = true, linkNote, unlinkNote, unlinkConfirmMessage, unlinkedMessage, unlinkedNote }: BackupModalProps) {
   const s = useBackupStatus(backup);
   const { success, error } = useToast();
   const [link, setLink] = useState<{ code: string; expiresAt: number } | null>(null);
@@ -69,6 +75,8 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
   const [now, setNow] = useState(Date.now());
   const [busyFile, setBusyFile] = useState(false);
   const [askUnlink, setAskUnlink] = useState(false);
+  /** Unlinked while this screen was open: say so where the button was (it doesn't offer the same thing again). */
+  const [unlinked, setUnlinked] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // A second Enter before the first answer: a link code works once (the second try said "wrong code" after linking).
   const busy = useRef(false);
@@ -80,6 +88,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
     if (!open) {
       setShowKey(false);
       setRestore('');
+      setUnlinked(false);
     }
   }, [open]);
   useEffect(() => {
@@ -187,12 +196,14 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
   const doUnlink = async () => {
     if (busy.current || typeof backup.unlink !== 'function') return;
     busy.current = true;
+    // A code on screen hands out the key this device is leaving: take it down first (its "used?" check stops too).
+    setLink(null);
+    setShowKey(false);
     try {
       await backup.unlink();
-      setLink(null);
-      setShowKey(false);
       setAskUnlink(false);
-      success(`Unlinked. This device has its own backup now, with a new recovery key.`);
+      setUnlinked(true);
+      success(unlinkedMessage ?? 'Unlinked. This device has its own backup now, with a new recovery key.');
     } catch (e) {
       error(e instanceof BackupMessageError ? e.message : "Couldn't unlink right now. Try again.");
     } finally {
@@ -234,8 +245,9 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
   // One backup for all of Mohit's apps (docs/backup-family.md).
   const family = backup.options.family !== false;
   const pretty = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
-  // Only a device whose backup has reached the cloud can be sharing it (a device that never synced has nothing to leave).
-  const canUnlink = typeof backup.unlink === 'function' && s.enabled && s.lastSyncAt > 0;
+  // Only a device whose backup has reached the cloud can be sharing it (a device that never synced has nothing to leave),
+  // and not one whose key is its own (never linked, or just unlinked). Unknown (synced before that was recorded): shown.
+  const canUnlink = typeof backup.unlink === 'function' && s.enabled && s.lastSyncAt > 0 && s.shared !== false;
 
   return (
     <Modal open={open} onClose={onClose} title={title ?? (s.cloud ? 'Backup and devices\u00a0☁️' : 'Backup 💾')} description={backupLabel(s)} size="md">
@@ -280,6 +292,8 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
                   </button>
                   <p className="text-mg-2xs text-mg-muted">{unlinkNote ?? `Stops syncing with your other devices${family ? " in all of Mohit's apps" : ''}. This device keeps a copy of the ${noun} it has and gets its own new recovery key.`}</p>
                 </div>
+              ) : unlinked ? (
+                <p className="text-mg-2xs text-mg-muted pt-1" role="status">{unlinkedNote ?? 'This device has its own backup now, with a new recovery key. Make a code above to link a device again.'}</p>
               ) : null}
             </section>
 
@@ -317,7 +331,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
       <ConfirmDialog
         open={askUnlink}
         title="Unlink this device?"
-        message={`Your other devices stop getting this device's changes, and this device stops getting theirs${family ? ", in all of Mohit's apps" : ''}. Nothing is deleted: this device keeps a copy of everything it has now, and the others keep theirs. You can link again any time with a new code.`}
+        message={unlinkConfirmMessage ?? `Your other devices stop getting this device's changes, and this device stops getting theirs${family ? ", in all of Mohit's apps" : ''}. Nothing is deleted: this device keeps a copy of everything it has now, and the others keep theirs. You can link again any time with a new code.`}
         confirmLabel="Unlink"
         onConfirm={doUnlink}
         onCancel={() => setAskUnlink(false)}

@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
 import { JOIN_NEARBY_HINT, JOIN_NETWORK_HINT } from '../utils/joinCode';
-import { copyToClipboard } from '../utils/share';
+import { copyToClipboard, shareOrCopy } from '../utils/share';
 import { displayRoomName, nameKey } from '../utils/names';
-import { CopyIcon, DoorIcon, QrCodeIcon } from './icons';
+import { CopyIcon, DoorIcon, QrCodeIcon, ShareIcon } from './icons';
+import { Button } from './Button';
 import { LazyQRCode } from './LazyQRCode';
 import { Modal } from './Modal';
 import { withMojoMark } from './Mojo';
@@ -179,6 +180,10 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
           <div className="flex flex-col items-center gap-3">
             <LazyQRCode value={joinUrl} size={240} label={`QR code to join ${shown}`} />
             <p className="break-all text-center text-sm text-mg-muted">{joinUrl}</p>
+            {/* Send the invite from this phone (WhatsApp, Messages…) in one tap; copies the link where there's no share sheet. */}
+            <Button variant="secondary" onClick={() => void shareOrCopy({ title: `Join ${shown}`, text: `Join ${label.toLowerCase()} ${shown}`, url: joinUrl }, { copiedMessage: 'Join link copied' })}>
+              Share invite <ShareIcon size={16} />
+            </Button>
             <JoinNetworkHint />
           </div>
         </Modal>

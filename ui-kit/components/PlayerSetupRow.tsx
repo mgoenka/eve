@@ -2,7 +2,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
-import { capFirst } from '../utils/names';
+import { useCapTyped } from '../hooks/useCapTyped';
 import { CloseIcon, MinusIcon, PlusIcon } from './icons';
 import { EditableNumber } from './EditableNumber';
 
@@ -47,6 +47,7 @@ export function PlayerSetupRow({
   className,
 }: PlayerSetupRowProps) {
   const id = useId();
+  const cap = useCapTyped();
   const [picking, setPicking] = useState(false);
   const many = colors.length > 6;
   const nextColor = () => {
@@ -78,7 +79,7 @@ export function PlayerSetupRow({
           autoComplete="off"
           aria-label={nameLabel}
           placeholder={nameLabel}
-          onChange={(e) => onNameChange(capFirst(e.target.value))}
+          onChange={(e) => onNameChange(cap(e.target.value))}
           className="h-11 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-bg px-3 text-base text-mg-text placeholder:text-mg-subtle"
         />
         {onAiChange ? (

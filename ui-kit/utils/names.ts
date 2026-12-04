@@ -39,6 +39,29 @@ export function capFirst(text: string): string {
   return lead + up + rest;
 }
 
+/**
+ * capFirst for a field being typed into, one keystroke at a time. The first letter is capitalised as soon as it is
+ * typed ("a" → "A", as before), but a name with its own inner capital can still be typed: "i" shows "I", and when
+ * the next key is a capital ("P") the first letter goes back to what was typed ("iP" → "iPhone", "eBay", "dJ").
+ * `memo` is one object per field (useCapTyped gives one): it remembers the lone letter this function capitalised.
+ * Initials typed with Shift ("AJ") stay as typed: that "A" was never capitalised here.
+ */
+export function capTyped(next: string, memo: { capped?: string }): string {
+  const was = memo.capped;
+  memo.capped = undefined;
+  if (was !== undefined && next.length > was.length && next.startsWith(was)) {
+    const added = next.slice(was.length);
+    const m = /^(\s*)(\p{Lu})$/u.exec(was);
+    if (m && /^\p{Lu}/u.test(added)) {
+      const typed = m[2]!.toLowerCase();
+      if (typed.toUpperCase() === m[2]) return m[1]! + typed + added;
+    }
+  }
+  const out = capFirst(next);
+  if (out !== next && /^\s*\S$/u.test(out)) memo.capped = out;
+  return out;
+}
+
 /** A room code as shown on screen: "sunny tiger" → "Sunny tiger". The code itself is unchanged. */
 export const displayRoomName = (code: string): string => capFirst(String(code ?? ''));
 
