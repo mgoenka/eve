@@ -18,7 +18,8 @@ import { useEffect, useRef } from 'react';
  * Dialogs are found in the page: [role=dialog], [role=alertdialog], [aria-modal=true], <dialog open>, [role=menu]. Kit
  * Modal and ConfirmDialog close on Escape already; an app's own overlay needs one of those roles and to close on
  * Escape (or have a close / cancel / × button). A dialog that won't close is let go on the next Back (no traps).
- * Apps whose screens are URL routes (#/orders) can leave the screens to the URL history: pass atHome: true.
+ * Apps whose screens are URL routes (#/orders) can leave the screens to the URL history: pass atHome: true. Apps that
+ * change the address per screen should do it with replaceState (not pushState), so Back stays one step per screen.
  */
 export interface BackButtonOptions {
   /** The home screen shows (Back there leaves the app once no dialog is open). */
@@ -51,7 +52,8 @@ function shown(el: Element): boolean {
   const r = el.getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return false;
   const s = getComputedStyle(el);
-  return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity !== 0;
+  // Not opacity: a dialog's opening animation starts at 0, and nothing in the page changes after it ends.
+  return s.display !== 'none' && s.visibility !== 'hidden';
 }
 
 /** The dialog on top (the last one in the page that shows), or null. */
@@ -188,6 +190,9 @@ function install() {
   // Dialogs come and go without telling us: watch the page for them.
   const mo = new MutationObserver(schedule);
   mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role', 'aria-modal', 'open', 'hidden', 'style'] });
+  // Dialogs that fade or slide in and out: look again once their animation ends.
+  document.addEventListener('animationend', schedule, true);
+  document.addEventListener('transitionend', schedule, true);
   const track = () => (lastHadEntry = ourEntry(history.state));
   const push = history.pushState.bind(history);
   const replace = history.replaceState.bind(history);
@@ -197,12 +202,17 @@ function install() {
     track();
   };
   history.replaceState = (...a: Parameters<History['replaceState']>) => {
+    // An app tidying its URL (replaceState(null, '', url)) on our entry keeps the entry ours.
+    const mark = (history.state as Record<string, unknown> | null)?.[KEY];
+    if (mark && !ourEntry(a[0])) a[0] = { ...(a[0] && typeof a[0] === 'object' ? (a[0] as object) : {}), [KEY]: mark };
     replace(...a);
     track();
   };
   return () => {
     window.removeEventListener('popstate', onPop);
     mo.disconnect();
+    document.removeEventListener('animationend', schedule, true);
+    document.removeEventListener('transitionend', schedule, true);
     history.pushState = push;
     history.replaceState = replace;
   };
