@@ -171,7 +171,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
     // Drop the param from the URL once we've consumed it.
     sp.delete('ig');
     const cleanUrl = `${window.location.pathname}${sp.toString() ? `?${sp.toString()}` : ''}`;
-    window.history.replaceState({}, '', cleanUrl);
+    window.history.replaceState(window.history.state, '', cleanUrl);
   }, []);
 
   // Making the kit can take a minute or two (images): the user can cancel it.

@@ -482,7 +482,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     if (typeof window !== 'undefined' && window.location.search) {
       const u = new URL(window.location.href);
       u.search = '';
-      window.history.replaceState({}, '', u.toString());
+      window.history.replaceState(window.history.state, '', u.toString());
     }
     // Tear down conversation state
     try {
@@ -984,7 +984,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('e')) {
         const u = new URL(window.location.href);
         u.searchParams.delete('e');
-        window.history.replaceState({}, '', u.toString());
+        window.history.replaceState(window.history.state, '', u.toString());
       }
       setError(null);
       setPhase('forging');

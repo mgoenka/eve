@@ -1,8 +1,8 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DinerView } from './components/DinerView';
 import { findCity, CITIES } from './data/cities';
 import { RulesContext } from './components/RulesContext';
-import { RulesOverlay, aiContentRuleSection, aiCreditsRuleSections, isNativeApp, lazyWithRetry, onAppShortcut, type RuleSection } from './ui-kit';
+import { RulesOverlay, aiContentRuleSection, aiCreditsRuleSections, isNativeApp, lazyWithRetry, onAppShortcut, useBackButton, type RuleSection } from './ui-kit';
 import { DataPage, EveSettings } from './components/AccountData';
 
 // Secondary screens load on demand so the planner opens fast.
@@ -126,6 +126,11 @@ type Route =
 
 const CITY_SLUGS = new Set(CITIES.map((c) => c.slug));
 
+// Screens swap the address in place (no history entries of their own): Back is useBackButton's, which keeps one
+// entry on top while a screen other than the planner shows. This says whether that entry is the current one.
+const hasBackEntry = () => !!(window.history.state as { mgBack?: unknown } | null)?.mgBack;
+
+
 function getRoute(): Route {
   if (typeof window === 'undefined') return { kind: 'diner' };
   const path = window.location.pathname.replace(/\/+$/, '');
@@ -162,10 +167,7 @@ export default function App() {
         if (id !== 'plan') return;
         setRulesOpen(false);
         setSettingsOpen(false);
-        if (getRoute().kind !== 'diner') {
-          window.history.pushState({}, '', '/');
-          setRoute({ kind: 'diner' });
-        }
+        if (getRoute().kind !== 'diner') showPlannerRef.current();
         setPlanSignal((n) => n + 1);
       }),
     [],
@@ -200,11 +202,31 @@ export default function App() {
     } else document.title = HOME_TITLE;
   }, [route]);
 
+  // The planner at this address. With Back's entry on top (another screen shows), that entry comes off first and
+  // Back's goHome finishes the move, so the address of the entry left behind is the planner's.
+  const plannerUrl = useRef<string | null>(null);
+  const showPlanner = (url = '/') => {
+    if (hasBackEntry()) {
+      plannerUrl.current = url;
+      window.history.back();
+      return;
+    }
+    plannerUrl.current = null;
+    window.history.replaceState(window.history.state, '', url);
+    setRoute({ kind: 'diner' });
+  };
   const navigate = (kind: 'diner' | 'restaurant' | 'pricing') => {
-    const url = kind === 'restaurant' ? '/restaurant' : kind === 'pricing' ? '/pricing' : '/';
-    window.history.pushState({}, '', url);
+    if (kind === 'diner') return showPlanner();
+    window.history.replaceState(window.history.state, '', kind === 'restaurant' ? '/restaurant' : '/pricing');
     setRoute({ kind });
   };
+
+  const showPlannerRef = useRef(showPlanner);
+  showPlannerRef.current = showPlanner;
+
+  // Back: closes the open sheet first, then any other screen (restaurants, pricing, a city page) goes to the planner,
+  // and on the planner it leaves. The planner keeps its form and evening (saved on this device).
+  useBackButton({ atHome: route.kind === 'diner', goHome: () => showPlanner(plannerUrl.current ?? '/') });
 
   let screen;
   const city = route.kind === 'city' ? findCity(route.slug) : undefined;
@@ -221,8 +243,7 @@ export default function App() {
         onPlanInCity={() => {
           // Pass the city as URL state so the diner planner pre-fills it.
           const initial = btoa(encodeURIComponent(JSON.stringify({ city: city.fullName, vibe: 'date_night' })));
-          window.history.pushState({}, '', `/?plan=${initial}`);
-          setRoute({ kind: 'diner' });
+          showPlanner(`/?plan=${initial}`);
         }}
       />
     );
