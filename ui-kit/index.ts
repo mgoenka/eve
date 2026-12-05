@@ -161,7 +161,9 @@ export {
 export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, NativePermission, NativeDailyReminder, NotificationOpenDetail } from './utils/nativeShell';
 export { parseJoinCode, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
-export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, findByName } from './utils/names';
+export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, findByName, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
+export { useBackButton, handleBack as backButtonPress, topLayer } from './hooks/useBackButton';
+export type { BackButtonOptions } from './hooks/useBackButton';
 export { useCapTyped } from './hooks/useCapTyped';
 export { registerSeatPush, notifySeats, pushConsent, setPushConsent, PUSH_CONSENT_KEY, PUSH_ALLOWED_EVENT, PUSH_CONSENT_EVENT } from './utils/pushClient';
 export type { PushConsent, PushSocketLike, RegisterSeatPushOptions, NotifySeatsInput, NotifyKind } from './utils/pushClient';

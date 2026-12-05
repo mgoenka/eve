@@ -62,7 +62,50 @@ export function capTyped(next: string, memo: { capped?: string }): string {
   return out;
 }
 
-/** A room code as shown on screen: "sunny tiger" → "Sunny tiger". The code itself is unchanged. */
+/** Longest room code: short enough to read out and type on a phone. */
+export const ROOM_CODE_MAX = 10;
+
+/**
+ * A typed room name as a room code: lowercase letters and digits only, no spaces, at most ROOM_CODE_MAX
+ * ("Sunny Tiger 7" → "sunnytiger"). Create, rename and join all go through this, so "Comet 42" finds "comet42".
+ */
+export function roomCodeKey(text: unknown): string {
+  return String(text ?? '')
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, ROOM_CODE_MAX);
+}
+
+/** Short words every app's room names can use, next to its own theme words (all 3 to 6 letters). */
+export const ROOM_WORDS_SHARED = [
+  'acorn', 'amber', 'aqua', 'aspen', 'bagel', 'basil', 'bean', 'berry', 'bison', 'bloom', 'brisk', 'cedar', 'chili',
+  'cloud', 'cocoa', 'comet', 'coral', 'cosmo', 'daisy', 'dingo', 'disco', 'dune', 'eagle', 'ember', 'fable', 'fern',
+  'fig', 'finch', 'flare', 'fox', 'frost', 'gecko', 'ginger', 'glow', 'guava', 'hazel', 'honey', 'iris', 'ivy',
+  'jade', 'jazzy', 'jelly', 'kiwi', 'koala', 'lemon', 'lime', 'lotus', 'lunar', 'mango', 'maple', 'melon', 'mint',
+  'mocha', 'moose', 'nova', 'oak', 'olive', 'onyx', 'orbit', 'otter', 'owl', 'panda', 'peach', 'pearl', 'pecan',
+  'pixel', 'plum', 'polar', 'poppy', 'puffin', 'quail', 'quartz', 'raven', 'river', 'robin', 'ruby', 'sage', 'salsa',
+  'sky', 'sonic', 'spark', 'sprout', 'sunny', 'taco', 'tango', 'tiger', 'tulip', 'turbo', 'velvet', 'violet', 'wave',
+  'willow', 'yeti', 'zebra', 'zest', 'zippy',
+] as const;
+
+const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+
+/**
+ * A new random room code: a short word (the app's own theme words mixed with ROOM_WORDS_SHARED) and 2 digits,
+ * "comet42", "spy17". `digits` grows when the server finds the code taken. Theme words longer than 6 letters are
+ * skipped so the code stays short.
+ */
+export function makeRoomCode(themeWords: readonly string[] = [], digits = 2): string {
+  const own = themeWords.map(roomCodeKey).filter((w) => /^[a-z]{2,6}$/.test(w));
+  // About half the time the app's own word, so a room still sounds like its game.
+  const word = own.length && Math.random() < 0.5 ? pick(own) : pick(ROOM_WORDS_SHARED);
+  const n = Math.max(1, Math.min(4, digits));
+  const num = String(Math.floor(10 ** (n - 1) + Math.random() * 9 * 10 ** (n - 1)));
+  return `${word}${num}`.slice(0, ROOM_CODE_MAX);
+}
+
+/** A room code as shown on screen: "comet42" → "Comet42". The code itself is unchanged. */
 export const displayRoomName = (code: string): string => capFirst(String(code ?? ''));
 
 /** A typed player name ready to save: spaces collapsed and trimmed, capped, first letter a capital. */

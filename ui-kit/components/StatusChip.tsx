@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
 import { JOIN_NEARBY_HINT, JOIN_NETWORK_HINT } from '../utils/joinCode';
 import { copyToClipboard, shareOrCopy } from '../utils/share';
-import { displayRoomName, nameKey } from '../utils/names';
+import { ROOM_CODE_MAX, displayRoomName, nameKey, roomCodeKey } from '../utils/names';
 import { CopyIcon, DoorIcon, QrCodeIcon, ShareIcon } from './icons';
 import { Button } from './Button';
 import { LazyQRCode } from './LazyQRCode';
@@ -75,7 +75,7 @@ export interface RoomChipProps {
    * trimmed, only when it changed. Without it the name is plain text.
    */
   onRename?: (next: string) => void;
-  /** Longest name onRename accepts (default 24). */
+  /** Longest name onRename accepts (default ROOM_CODE_MAX, 10). */
   maxLength?: number;
   className?: string;
 }
@@ -106,7 +106,7 @@ export function JoinNetworkHint({ className }: { className?: string }) {
  * Room chip: a door icon (no "Room" word), the room name in full, 44px copy and QR buttons; the built-in QR sheet
  * shows the join link large for a TV or phone. With onRename, tapping the name edits it right there.
  */
-export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = true, onRename, maxLength = 24, className }: RoomChipProps) {
+export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = true, onRename, maxLength = ROOM_CODE_MAX, className }: RoomChipProps) {
   const [qrOpen, setQrOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   // Codes stay lowercase on the wire; the chip shows the first letter as a capital (Mohit 2026-12-02).
@@ -118,10 +118,9 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
   useEffect(() => { if (editing) input.current?.select(); }, [editing]);
   const save = () => {
     setEditing(false);
-    const next = draft.trim().slice(0, maxLength);
-    // Names match whatever the case, so a case-only edit is not a rename; the new code goes out lowercase (codes
-    // stay lowercase on the wire and in links; the draft starts from the capitalised "Sunny tiger").
-    if (next && nameKey(next) !== nameKey(code)) onRename?.(next.toLowerCase());
+    // Room codes are letters and digits only, no spaces, and short (Mohit 2026-12-05); they go out lowercase.
+    const next = roomCodeKey(draft).slice(0, maxLength);
+    if (next && nameKey(next) !== nameKey(code)) onRename?.(next);
   };
   return (
     <span className={cx('inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-mg-gold/35 bg-mg-gold/10 pl-3 pr-1 text-sm text-mg-gold', className)}>
@@ -132,7 +131,10 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
           value={draft}
           maxLength={maxLength}
           aria-label={`New ${label.toLowerCase()} name`}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setDraft(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, maxLength))}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           onBlur={save}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); save(); }
