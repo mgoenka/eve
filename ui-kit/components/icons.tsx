@@ -53,8 +53,8 @@ export const ListIcon = (p: P) => (<Svg {...p}><path d="M3 5h.01" /><path d="M3 
 export const BackIcon = (p: P) => (<Svg {...p}><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></Svg>);
 /** Close / cancel / dismiss (lucide x) */
 export const CloseIcon = (p: P) => (<Svg {...p}><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Svg>);
-/** Share (lucide share) */
-export const ShareIcon = (p: P) => (<Svg {...p}><path d="M12 2v13" /><path d="m16 6-4-4-4 4" /><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /></Svg>);
+/** Share (three connected dots, Android and Material default) (lucide share-2) */
+export const ShareIcon = (p: P) => (<Svg {...p}><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" x2="15.42" y1="13.51" y2="17.49" /><line x1="15.41" x2="8.59" y1="6.51" y2="10.49" /></Svg>);
 /** Copy (lucide copy) */
 export const CopyIcon = (p: P) => (<Svg {...p}><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></Svg>);
 /** Delete / remove (lucide trash-2) */
