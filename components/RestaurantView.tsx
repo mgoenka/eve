@@ -560,7 +560,8 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2">
-            {DEMO_RESTAURANTS.map((d) => (
+            {/* A–Z (pick lists are alphabetical); DEMO_RESTAURANTS[0] stays the placeholder seed. */}
+            {[...DEMO_RESTAURANTS].sort((a, b) => a.name.localeCompare(b.name)).map((d) => (
               <button
                 key={d.id}
                 onClick={() => {

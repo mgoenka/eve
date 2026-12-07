@@ -136,7 +136,8 @@ export interface SampleQuery {
   freeText: string;
 }
 
-export const SAMPLE_QUERIES: SampleQuery[] = [
+// Shown A–Z (pick lists are alphabetical).
+export const SAMPLE_QUERIES: SampleQuery[] = sortedByLabel<SampleQuery>([
   {
     id: 'date_santa_clara',
     label: 'Date night in Santa Clara, vegetarian',
@@ -167,7 +168,7 @@ export const SAMPLE_QUERIES: SampleQuery[] = [
     budgetUSD: 180,
     freeText: 'Easy Italian dinner, gelato walk, quick stop at a bookstore the kids will love',
   },
-];
+]);
 
 // Real Bay Area restaurants used as defaults so the demo is always honest.
 // Cuisine + signatureDishes + voice are inferred at runtime via Google Search
