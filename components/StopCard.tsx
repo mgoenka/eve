@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Clock, Footprints, Sparkles, BookOpen } from 'lucide-react';
+import { MapPin, Clock, Footprints, Sparkles, BookOpen, ArrowDownUp } from 'lucide-react';
 import type { ExperienceStop, StopKind } from '../types';
 import { STOP_KINDS } from '../constants';
 import { buildReservationLinks } from '../lib/reservations';
@@ -23,6 +23,9 @@ interface Props {
   onAvailability?: (a: AvailabilityMap) => void;
   /** Take this stop out of the evening (no AI; the later stops move up). Left out when it can't be removed now. */
   onRemove?: () => void;
+  /** Trade places with the next stop (free, offline); `nextName` names it for the button's label. */
+  onSwapNext?: () => void;
+  nextName?: string;
 }
 
 const RESERVABLE_KINDS: StopKind[] = ['dinner', 'dessert', 'drink', 'live_music'];
@@ -57,7 +60,7 @@ const KIND_GRADIENTS: Record<StopKind, { from: string; via: string; to: string }
   activity: { from: 'from-emerald-500/25', via: 'via-teal-500/25', to: 'to-amber-400/25' },
 };
 
-export function StopCard({ stop, index, city, whenISO, startTime, party, highlighted, dimmed, onRetryImage, onShowImage, onAvailability, onRemove }: Props) {
+export function StopCard({ stop, index, city, whenISO, startTime, party, highlighted, dimmed, onRetryImage, onShowImage, onAvailability, onRemove, onSwapNext, nextName }: Props) {
   const kindMeta = STOP_KINDS.find((k) => k.kind === stop.kind);
   const grad = KIND_GRADIENTS[stop.kind] || KIND_GRADIENTS.dinner;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stop.name} ${city || ''}`.trim())}`;
@@ -231,7 +234,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
           )}
           {stop.isEveOriginal && (
             <span className="px-2.5 py-1 rounded-full bg-eve-rose/25 border border-eve-rose/55 backdrop-blur text-xs font-bold tracking-wide text-eve-rose inline-flex items-center gap-1">
-              <Sparkles size={10} />
+              <Sparkles size={12} />
               Eve Original
             </span>
           )}
@@ -275,20 +278,33 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
         )}
 
         <div className="mt-4 flex items-center justify-between gap-3 text-xs text-white/65">
-          <div className="flex items-center gap-3">
+          {/* Each fact stays whole ("~60 min here"); on a narrow phone they stack instead of breaking mid-phrase. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
             {stop.walkMinutesFromPrev > 0 && (
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <Footprints size={11} />
                 {stop.walkMinutesFromPrev} min walk
               </span>
             )}
             {stop.durationMinutes > 0 && (
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <MapPin size={11} />~{stop.durationMinutes} min here
               </span>
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {onSwapNext && (
+              <button
+                type="button"
+                onClick={onSwapNext}
+                data-swap-next=""
+                aria-label={`Go to ${nextName || 'the next stop'} before ${stop.name}`}
+                title={nextName ? `Swap with ${nextName}` : 'Swap with the next stop'}
+                className="hit-44 relative inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/15 hover:border-eve-gold/50 text-eve-cream/60 hover:text-eve-gold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
+              >
+                <ArrowDownUp size={12} aria-hidden="true" />
+              </button>
+            )}
             {onRemove && (
               <button
                 type="button"
@@ -306,9 +322,9 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
               rel="noopener noreferrer"
               className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
             >
-              <MapPin size={10} />
+              <MapPin size={12} />
               Maps
-              <ExternalLinkIcon size={9} />
+              <ExternalLinkIcon size={12} />
             </a>
           </div>
         </div>
@@ -333,7 +349,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
                   className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-ink-soft hover:bg-mg-surface-2 border border-eve-gold/25 hover:border-eve-gold/45 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
                 >
                   {link.label}
-                  <ExternalLinkIcon size={9} />
+                  <ExternalLinkIcon size={12} />
                 </a>
               ))}
             </div>

@@ -29,6 +29,21 @@ export function removeStop<T extends TimedStop>(stops: T[], index: number): T[] 
   return normalizeArrivals(next, next[0]!.approxArrival);
 }
 
+/**
+ * The evening with stop `index` and the one after it trading places (free, offline). The evening still starts when
+ * it did; each place keeps its walk (the legs are between the same streets, give or take), each stop keeps its own
+ * length, and every arrival is worked out again. Returns the same list for an index with no next stop.
+ */
+export function swapStops<T extends TimedStop>(stops: T[], index: number): T[] {
+  if (!Number.isInteger(index) || index < 0 || index + 1 >= stops.length) return stops;
+  const next = stops.slice();
+  const a = stops[index]!;
+  const b = stops[index + 1]!;
+  next[index] = { ...b, walkMinutesFromPrev: a.walkMinutesFromPrev };
+  next[index + 1] = { ...a, walkMinutesFromPrev: b.walkMinutesFromPrev };
+  return normalizeArrivals(next, stops[0]!.approxArrival);
+}
+
 /** Earliest start the Earlier chip moves an evening to (3 PM). */
 export const EARLIEST_START = 15 * 60;
 

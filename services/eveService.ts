@@ -8,7 +8,11 @@ import type {
   PostedSpecial,
   EveStory,
 } from '@/types';
-import { aiFetchJson, canRunLocally, fetchJson, FetchError, runLocalFirst, speculativeAiAllowed } from '../ui-kit';
+import { REQUEST_ID_HEADER, aiFetchJson, canRunLocally, fetchJson, FetchError, newRequestId, runLocalFirst, speculativeAiAllowed } from '../ui-kit';
+import { actionKey, createActionIds } from '../lib/actionIds';
+
+// One Sparks request id per AI action, kept for the user's own Try again of a call that failed (lib/actionIds).
+const actionIds = createActionIds(newRequestId);
 import { LOCAL_TOKENS, localIntro, localNarration, localOutro, localPackText, localParseIntent, localStory } from './localEve';
 
 // ---------- Image budget (shown in the UI) ----------
@@ -82,6 +86,8 @@ async function call<T>(
     err.retryable = false;
     throw err;
   }
+  const key = opts.ai ? actionKey(url, body) : '';
+  const requestId = opts.ai ? actionIds.start(key) : '';
   try {
     const request = {
       method: body === undefined ? 'GET' : 'POST',
@@ -92,11 +98,14 @@ async function call<T>(
       signal: opts.signal,
     };
     const data = opts.ai
-      ? await aiFetchJson<T>(url, { ...request, ai: opts.ai === true ? 'action' : opts.ai, toastOnBusy: false })
+      ? await aiFetchJson<T>(url, { ...request, headers: { [REQUEST_ID_HEADER]: requestId }, ai: opts.ai === true ? 'action' : opts.ai, toastOnBusy: false })
       : await fetchJson<T>(url, request);
+    if (opts.ai) actionIds.finish(key, requestId, 'ok');
     publishLimit((data as any)?.imageLimit);
     return data;
   } catch (e) {
+    // A user-cancelled call (Cancel / leaving the page) is not retried as the same action.
+    if (opts.ai) actionIds.finish(key, requestId, opts.signal?.aborted ? 'aborted' : 'failed');
     if (e instanceof FetchError) {
       const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { code?: string; error?: unknown; message?: unknown; imageLimit?: unknown };
       publishLimit(b.imageLimit);

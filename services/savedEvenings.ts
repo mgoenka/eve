@@ -2,7 +2,9 @@
 // pictures painted before come back from this device (stopPictures), and only a
 // missing first picture is painted again, so reopening costs no new planning call.
 import type { DietaryPreference, EveStory, ExperienceStop, StopKind, Vibe } from '@/types';
-import { STOP_KINDS, VIBES } from '@/constants';
+import { DIETARY_PREFERENCES, STOP_KINDS, VIBES } from '@/constants';
+
+const DIETARY_IDS = new Set<string>(DIETARY_PREFERENCES.map((d) => d.id));
 
 export type SavedStop = Omit<ExperienceStop, 'status' | 'imageData' | 'imageMime' | 'error'>;
 
@@ -78,7 +80,8 @@ export function sanitizeEvening(raw: any): SavedEvening | null {
     city: str(raw.city, 120),
     vibe: (VIBE_IDS.has(raw.vibe) ? raw.vibe : 'date_night') as Vibe,
     party: num(raw.party, 2, 1, 20),
-    dietary: Array.isArray(raw.dietary) ? raw.dietary.filter((d: unknown) => typeof d === 'string').slice(0, 8) : [],
+    // Only Eve's own dietary ids: a shared ?e= link (or an old save) can't put any other text into the prompt.
+    dietary: Array.isArray(raw.dietary) ? [...new Set<string>(raw.dietary.filter((d: unknown): d is string => typeof d === 'string' && DIETARY_IDS.has(d)))].slice(0, 8) as DietaryPreference[] : [],
     budgetPerPerson: num(raw.budgetPerPerson, 100, 5, 2000),
     whenISO: /^\d{4}-\d{2}-\d{2}$/.test(raw.whenISO) ? raw.whenISO : '',
     startTime: /^\d{1,2}:\d{2}$/.test(raw.startTime) ? raw.startTime : '19:30',

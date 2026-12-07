@@ -57,12 +57,12 @@ import { getPicture, pictureKey, putPicture } from '../services/stopPictures';
 import { isEcho } from '../lib/evePrompts';
 import { eveningIcs } from '../lib/ics';
 import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
-import { MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, startMinutes } from '../lib/planEdit';
+import { MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, startMinutes, swapStops } from '../lib/planEdit';
 import { StopCard } from './StopCard';
 import { NumberField } from './NumberField';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, PRIVACY_URL, ReportContentButton, SparklesIcon, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
+import { AppFooter, AppHeader, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, ReportContentButton, SparklesIcon, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
 import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
@@ -358,6 +358,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>(restoredEvening?.chatHistory || []);
   const [chatInput, setChatInput] = useState(restoredEvening?.chatInput || '');
   const [refining, setRefining] = useState(false);
+  const refiningRef = useRef(false);
 
   const [locating, setLocating] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
@@ -1110,9 +1111,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       // Asking again for the very evening just planned here means "give me another one", not the cached plan.
       const requestKey = JSON.stringify(request);
       const fresh = lastPlanKeyRef.current === requestKey;
-      lastPlanKeyRef.current = requestKey;
       try {
         skeleton = await planSkeleton({ ...request, ...(fresh ? { fresh: true } : {}) });
+        // Only an evening that came back counts as "just planned": Try again after a failure is the same request
+        // (same Sparks request id, so a plan the server finished anyway isn't made and charged twice).
+        lastPlanKeyRef.current = requestKey;
       } catch (err: any) {
         setError(err?.message || 'Eve could not plan your evening.');
         setPhase('input');
@@ -1772,7 +1775,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     msg: string,
     opts: { adjust?: boolean; budgetPerPerson?: number; dietary?: DietaryPreference[]; shown?: string; voice?: boolean; startTime?: string } = {}
   ) => {
-    if (!msg || refining) return;
+    // The ref, not only the state: two taps in the same frame (a chip double-tap) would both see refining false
+    // and send two charged changes.
+    if (!msg || refining || refiningRef.current) return;
+    refiningRef.current = true;
     // A change while Eve walks through the evening: stop the walk, so her reply isn't cut off by the next beat.
     walkingCancelRef.current = true;
     setWalkingIdx(-1);
@@ -1881,6 +1887,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       if (opts.voice) toast.error(err?.message || 'Eve couldn\u2019t change the plan just now. Try again.');
     } finally {
       setRefining(false);
+      refiningRef.current = false;
     }
   }, [refining, stops, vibe, city, dietary, party, budgetPerPerson, planTitle, speakAsEve, speakAsEveAndWait, paintFirstStop, loadNarrationAndOutro, loadStory, toast]);
 
@@ -1925,6 +1932,77 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           label: 'Undo',
           onClick: () => {
             storySeqRef.current++; // a story still being written for the shorter evening must not land
+            setStoryPending(false);
+            setStops(before.stops);
+            setStory(before.story);
+            setNarrationAudio(before.narrationAudio);
+            setNarrationText(before.narrationText);
+            setNarrationKey(before.narrationKey);
+            setEveOutroText(before.outro);
+          },
+        },
+      });
+    },
+    [refining, phase, stops, story, narrationAudio, narrationText_, narrationKey, eveOutroText, planTitle, vibe, city, party, loadStory, toast]
+  );
+  // Swap a stop with the next one, free and offline (no AI): the evening starts when it did and the times are worked
+  // out again; Undo puts it back. Her narration reads the old order out, so it goes; her story is written again once,
+  // a moment after the last swap (a few swaps in a row are one story, not one each).
+  const swapStoryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (swapStoryTimerRef.current) clearTimeout(swapStoryTimerRef.current);
+  }, []);
+  const swapStopAt = useCallback(
+    (i: number) => {
+      if (refining || phase !== 'ready') return;
+      const next = swapStops(stops, i);
+      if (next === stops) return;
+      const moved = stops[i]!;
+      const before = { stops, story, narrationAudio, narrationText: narrationText_, narrationKey, outro: eveOutroText };
+      walkingCancelRef.current = true;
+      setWalkingIdx(-1);
+      setStops(next);
+      setStory(null);
+      setNarrationAudio(null);
+      setNarrationText('');
+      setNarrationKey('');
+      setPlaying(false);
+      try {
+        audioRef.current?.pause();
+      } catch {}
+      setEveOutroText('');
+      trackPulse('use', 'swap-stops');
+      storySeqRef.current++;
+      if (swapStoryTimerRef.current) clearTimeout(swapStoryTimerRef.current);
+      const seq = storySeqRef.current;
+      const eveningId = eveningIdRef.current;
+      swapStoryTimerRef.current = setTimeout(() => {
+        swapStoryTimerRef.current = null;
+        // Anything else that changed the evening since (a refine, a removal, another evening opened) wins.
+        if (cancelRef.current || storySeqRef.current !== seq || eveningIdRef.current !== eveningId) return;
+        loadStory({
+          title: planTitle,
+          stops: next.map((st) => ({ name: st.name, kind: st.kind, oneLineVibe: st.oneLineVibe, signatureItem: st.signatureItem })),
+          vibe,
+          city,
+          party,
+        })
+          .then((st) => {
+            if (!cancelRef.current) setStory(st);
+          })
+          .catch(() => {});
+      }, 2500);
+      // The cards re-render in the new order: keep the keyboard / TV remote on the stop that moved.
+      const focusAt = i + 1 < next.length - 1 ? i + 1 : i;
+      setTimeout(() => (document.querySelector(`#stop-${focusAt} [data-swap-next]`) as HTMLElement | null)?.focus({ preventScroll: false }), 0);
+      toast.info(`${next[i]!.name} now comes before ${moved.name}. Times moved to fit.`, {
+        id: 'eve-swap-stops',
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (swapStoryTimerRef.current) clearTimeout(swapStoryTimerRef.current);
+            swapStoryTimerRef.current = null;
+            storySeqRef.current++; // a story still being written for the swapped order must not land
             setStoryPending(false);
             setStops(before.stops);
             setStory(before.story);
@@ -2001,7 +2079,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   );
 
   // A picture being painted lands by its card's place, so stops stay put until it has.
-  const canRemoveStops = phase === 'ready' && !refining && stops.length > MIN_STOPS && !stops.some((st) => st.status === 'generating');
+  const canEditStops = phase === 'ready' && !refining && !stops.some((st) => st.status === 'generating');
+  const canRemoveStops = canEditStops && stops.length > MIN_STOPS;
 
   const sendChat = useCallback(() => {
     const msg = chatInput.trim();
@@ -2258,17 +2337,18 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   setUserMuted(false);
                   playGreetingOnce(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 md:px-3.5 h-10 rounded-xl bg-eve-gold text-eve-ink hover:bg-yellow-300 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink shadow-[0_0_18px_rgba(245,197,66,0.28)] text-xs font-bold uppercase tracking-wider"
+                className="hit-44 relative inline-flex items-center gap-1.5 px-3 md:px-3.5 h-10 rounded-xl bg-eve-gold text-eve-ink hover:bg-yellow-300 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink shadow-[0_0_18px_rgba(245,197,66,0.28)] text-xs font-bold uppercase tracking-wider"
                 title="Turn on mic + sound and start talking with Eve"
                 aria-label="Activate Eve"
               >
                 <MicIcon size={14} />
-                <VolumeOnIcon size={14} />
+                {/* Phones show the mic only (as on the plan screen), so the "Eve" title isn't cut to "E." at 360 px. */}
+                <VolumeOnIcon size={14} className="max-sm:hidden" />
               </button>
             ) : (
               <button
                 onClick={deactivateEve}
-                className="p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink"
+                className="hit-44 relative p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink"
                 title="Mute Eve and turn off mic"
                 aria-label="Deactivate Eve"
               >
@@ -2384,7 +2464,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               <p className="text-[11px] tracking-wide text-eve-rose/85 mb-1 italic font-serif inline-flex items-center gap-1.5">
                 {parsing ? (
                   <>
-                    <Loader2 size={10} className="animate-spin" />
+                    <Loader2 size={12} className="animate-spin" />
                     Eve is making sense of you
                   </>
                 ) : (
@@ -2428,7 +2508,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   <li key={e.id} className="flex items-stretch max-w-full rounded-full border border-white/10 bg-white/[0.04] hover:border-eve-gold/40 transition-colors">
                     <button
                       onClick={() => restoreEvening(e)}
-                      className="min-w-0 pl-3.5 pr-2 py-1.5 text-left rounded-l-full outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
+                      className="hit-44 relative min-w-0 pl-3.5 pr-2 py-1.5 text-left rounded-l-full outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
                       title={`Reopen "${e.title}"`}
                     >
                       <span className="block truncate max-w-[16rem] text-[13px] font-serif italic text-eve-cream/90">{e.title}</span>
@@ -2438,7 +2518,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     </button>
                     <button
                       onClick={() => setRecentEvenings(removeEvening(e.id))}
-                      className="px-2.5 rounded-r-full text-eve-cream/45 hover:text-eve-rose outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
+                      className="hit-44 relative px-2.5 rounded-r-full text-eve-cream/45 hover:text-eve-rose outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
                       aria-label={`Remove "${e.title}" from recent evenings`}
                       title="Remove"
                     >
@@ -2727,7 +2807,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     onClick={() => buildPlan()}
                     aria-label="Try again"
                     title="Try again"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-400/40 text-red-100 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
+                    className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-400/40 text-red-100 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
                   >
                     <RetryIcon size={14} />
                   </button>
@@ -2755,28 +2835,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           </div>
         </main>
 
-        <footer className="mt-auto">
-          <p className="text-center py-6 text-[11px] text-white/55 italic font-serif">Eve · Yours, quietly</p>
-          <div className="border-t border-mg-border-subtle px-4 py-3 flex flex-col items-center text-center gap-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:text-left sm:gap-2 text-[10px] text-mg-muted">
-            <span>
-              {!isNativeApp() && (<>
-              Last Updated:{' '}
-              {new Date(document.lastModified).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}{' '}
-              {new Date(document.lastModified).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}
-              </>)}
-            </span>
-            <span className="sm:text-center">© {new Date().getFullYear()} {COPYRIGHT}</span>
-            <span className="sm:justify-self-end flex items-center gap-2">
-              <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="hover:text-mg-text transition-colors">
-                Privacy Policy
-              </a>
-              <span aria-hidden="true">·</span>
-              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="hover:text-mg-text transition-colors">
-                Terms
-              </a>
-            </span>
-          </div>
-        </footer>
+        <p className="mt-auto text-center py-6 text-[11px] text-white/55 italic font-serif">Eve · Yours, quietly</p>
+        {/* The kit footer bar (same Last Updated build time, 44 px link targets) under Eve's sign-off. */}
+        <AppFooter className="mt-0" />
         <BackupModal open={backupEntry.open} onClose={backupEntry.close} backup={backup} what="Your recent evenings and restaurant profile" noun="evenings" {...(backupEntry.initialCode ? { initialCode: backupEntry.initialCode } : {})} />
       </div>
     );
@@ -2830,7 +2891,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 greetingPlayedRef.current = true;
                 setEveGreeted(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 md:px-3.5 h-10 rounded-xl bg-eve-gold text-eve-ink hover:bg-yellow-300 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink shadow-[0_0_18px_rgba(245,197,66,0.28)] text-xs font-bold uppercase tracking-wider"
+              className="hit-44 relative inline-flex items-center gap-1.5 px-3 md:px-3.5 h-10 rounded-xl bg-eve-gold text-eve-ink hover:bg-yellow-300 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink shadow-[0_0_18px_rgba(245,197,66,0.28)] text-xs font-bold uppercase tracking-wider"
               title="Turn on Eve's voice"
               aria-label="Activate Eve"
             >
@@ -2839,7 +2900,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           ) : (
             <button
               onClick={deactivateEve}
-              className="p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink"
+              className="hit-44 relative p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all outline-none focus-visible:ring-2 focus-visible:ring-eve-gold focus-visible:ring-offset-2 focus-visible:ring-offset-eve-ink"
               title="Mute Eve"
               aria-label="Mute Eve"
             >
@@ -2910,9 +2971,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     title={`Directions to ${stop.name}`}
                     className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-xs font-semibold tracking-wide transition-colors"
                   >
-                    <MapPin size={10} aria-hidden="true" />
+                    <MapPin size={12} aria-hidden="true" />
                     Maps
-                    <ExternalLinkIcon size={9} />
+                    <ExternalLinkIcon size={12} />
                   </a>
                 );
               })()}
@@ -2966,13 +3027,13 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           <div className={`mt-3 flex flex-wrap items-center justify-center gap-2 ${phase === 'ready' && (storyPending || story) ? 'min-h-6' : ''}`}>
             {story?.moodArc && (
               <span className="text-xs tracking-wide text-eve-gold/85 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-eve-gold/10 border border-eve-gold/30 italic font-serif">
-                <Heart size={10} />
+                <Heart size={12} />
                 {story.moodArc}
               </span>
             )}
             {story?.weatherCue && (
               <span className="text-xs tracking-wide text-eve-cream/65 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 italic font-serif">
-                <Wind size={10} />
+                <Wind size={12} />
                 {story.weatherCue}
               </span>
             )}
@@ -3063,7 +3124,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             const transitionActive = activeBeat?.kind === 'transition' && activeBeat.stop === i;
             const sceneActive = activeBeat?.kind === 'scene' && activeBeat.stop === i;
             return (
-              <div key={`${stop.name}-${i}`} id={`stop-${i}`} className="space-y-4 scroll-mt-20">
+              // Keyed by the stop itself (name + which one of that name), not its place: a swap moves the cards
+              // instead of re-making them (no second fade-in, focus and state stay with the card).
+              <div key={`${stop.name}#${stops.slice(0, i).filter((o) => o.name === stop.name).length}`} id={`stop-${i}`} className="space-y-4 scroll-mt-20">
                 {transitionText && (
                   <div
                     className={`flex items-center gap-3 max-w-xl mx-auto px-4 transition-all duration-500 ${
@@ -3096,6 +3159,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     setStops((prev) => prev.map((st, idx) => (idx === i && st.name === stop.name ? { ...st, availability: a } : st)))
                   }
                   {...(canRemoveStops ? { onRemove: () => removeStopAt(i) } : {})}
+                  {...(canEditStops && i < stops.length - 1 ? { onSwapNext: () => swapStopAt(i), nextName: stops[i + 1]!.name } : {})}
                 />
                 {sceneText && (
                   <div
@@ -3157,7 +3221,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 .join('/')}/?travelmode=walking`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-sm font-medium transition-colors"
+              className="hit-44 relative inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-eve-gold/15 hover:bg-eve-gold/25 border border-eve-gold/40 text-eve-gold text-sm font-medium transition-colors"
             >
               <Footprints size={14} />
               Open the whole evening on Google Maps
@@ -3167,7 +3231,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 href={`https://www.opentable.com/s?term=${encodeURIComponent(stops.find((s) => s.kind === 'dinner')!.name + ' ' + city)}&covers=${party}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-eve-rose/15 hover:bg-eve-rose/25 border border-eve-rose/40 text-eve-rose text-sm font-medium transition-colors"
+                className="hit-44 relative inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-eve-rose/15 hover:bg-eve-rose/25 border border-eve-rose/40 text-eve-rose text-sm font-medium transition-colors"
               >
                 Reserve dinner on OpenTable
               </a>

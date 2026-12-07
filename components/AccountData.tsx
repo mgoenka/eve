@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
-import { AppHeader, Button, DeleteIcon, FetchError, LocalAiSetting, Modal, fetchJson, useConfirm } from '../ui-kit';
+import { AppFooter, AppHeader, Button, DeleteIcon, FetchError, LocalAiSetting, Modal, fetchJson, useConfirm } from '../ui-kit';
 import { EveLogo } from './EveLogo';
 import { useOpenRules } from './RulesContext';
 import { backup } from '../lib/backup';
@@ -171,6 +171,7 @@ export function DataPage({ onBack }: { onBack: () => void }) {
           <AccountDataSection />
         </div>
       </main>
+      <AppFooter />
     </div>
   );
 }

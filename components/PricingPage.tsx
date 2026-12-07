@@ -81,7 +81,7 @@ export function PricingPage({ onBack }: Props) {
           <>
           <button
             onClick={onBack}
-            className="p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all text-xs font-semibold text-eve-cream/70"
+            className="hit-44 relative p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all text-xs font-semibold text-eve-cream/70"
             aria-label="Back"
             title="Back"
           >

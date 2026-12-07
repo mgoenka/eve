@@ -49,6 +49,7 @@ const APP_RULES: RuleSection[] = [
       'After any change, stops Eve kept keep their pictures, and her story and narration are rewritten for the new evening.',
       'Plans changed? Tap the date under the title (next to the clock) to move the evening to another day or start time: the same stops, every one moved by the same amount, free and offline, with Undo. An evening that is over opens on today, so you can do it again.',
       'Not going to one of the stops? Tap the trash button next to its Maps link to take it out: it costs nothing and works offline. The stops before it keep their times and the ones after it move up; Undo puts it back. An evening keeps at least two stops.',
+      'Want dessert before drinks? Tap the swap button (the up-and-down arrows) next to a stop’s Maps link to trade it with the stop after it: free and offline, with Undo. The evening starts when it did and every time moves to fit; her narration goes and her story is rewritten once you stop swapping.',
       'Planning the same evening twice in a row gets you a fresh set of ideas.',
       'Share (the share icon) sends a link with the whole plan (on a computer it copies the plan and the link together), so friends see the same evening; the message gives the date and lists each stop with its time, so a group chat can read the plan without opening it. The link never carries what you typed in the request box. A friend who opens it can tap Plan your own evening to start fresh. The pencil (on a phone: ⋯, then Edit plan) takes you back to the form.',
       'Add to calendar (the calendar icon) saves the evening as a calendar file: one event per stop at its arrival time, on the evening’s date (today if it has none). It is made on your device; nothing is sent.',
@@ -63,7 +64,7 @@ const APP_RULES: RuleSection[] = [
       'Eve paints up to 40 pictures an hour for each visitor, and shows how many are left under Plan my evening. Cards she has already painted are free.',
       'If a picture fails or the hour’s paintings run out, the plan still works. Tap Repaint on a card to try again.',
       ...(isNativeApp() ? ['Out of Sparks, a card shows Get Sparks to see pictures instead of its picture; the plan itself stays.'] : []),
-      'If Eve can’t finish a plan, you get a clear message and a Try again button (the circular arrow).',
+      'If Eve can’t finish a plan, you get a clear message and a Try again button (the circular arrow). Trying again within a few minutes is the same request: if Eve had in fact finished it, you get that plan, counted once.',
     ],
   },
   // Android app only (empty on the website): prepaid AI credits for every AI feature.

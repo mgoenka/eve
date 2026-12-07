@@ -40,6 +40,8 @@ import { normalizeArrivals } from './server/planTimes.ts';
 import { ttsFixture } from './server/ai-fixtures.ts';
 import { sharedEveningPreview } from './server/sharePreview.ts';
 import { keepPlanShape, refineAnchor, refinePrompt } from './server/refine.ts';
+import { cleanSuggestion } from './server/suggestion.ts';
+import { capAtSentence } from './server/text.ts';
 import fs from 'fs';
 import { withPreview, isAssetMiss, queryString, escapeHtml, assetLinks } from './server/seo/index.ts';
 import { CITIES, findCity } from './data/cities';
@@ -1469,7 +1471,8 @@ app.post('/api/plan-experience/narration', metered('narration', estNarration, as
 
   try {
     const response = await generateText({ contents: prompt, maxOutputTokens: 1024, config: { temperature: 0.7 } });
-    const text = (response.text || '').trim();
+    // The voice reads at most 1500 characters: end on a whole sentence so the words shown are the words heard.
+    const text = capAtSentence(response.text || '', 1500);
     res.json({ narration: text });
   } catch (err: any) {
     console.error('narration failed:', err?.message || err);
@@ -1784,7 +1787,8 @@ Constraints:
 
   try {
     const response = await generateText({ contents: prompt, maxOutputTokens: 3072, config: { temperature: 0.6 } });
-    const parsed = safeParseJson(response.text || '');
+    // Only the fields the page uses, each the right type and capped (server/suggestion.ts).
+    const parsed = cleanSuggestion(safeParseJson(response.text || ''));
     if (!parsed) return jsonError(res, 502, 'Suggest returned non-JSON');
     const body = { ...parsed, usedSearch: false };
     suggestCache.set(suggestKey, body);

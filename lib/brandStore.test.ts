@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldSaveBrand } from './brandStore.ts';
+import { cleanBrand, shouldSaveBrand } from './brandStore.ts';
 
 const seed = { name: 'Sattvik', city: 'Sunnyvale, CA', cuisine: 'indian' as const, voice: 'Warm', signatureDishes: 'Paneer' };
 
@@ -13,4 +13,15 @@ test('an edit is saved; what is already stored (a sync just filled the fields) i
   const synced = { ...seed, name: 'Tamarine', city: 'Palo Alto, CA' };
   assert.equal(shouldSaveBrand({ ...synced }, synced, seed), false);
   assert.equal(shouldSaveBrand({ ...synced, voice: 'Bold' }, synced, seed), true);
+});
+
+test('a stored or synced profile with odd fields comes back as strings (no crash on .trim())', () => {
+  const b = cleanBrand({ name: 42, city: null, cuisine: 'thai', voice: ['x'], signatureDishes: 'Larb', primaryColor: 'red;}' });
+  assert.deepEqual(b, { name: '', city: '', cuisine: 'thai', voice: '', signatureDishes: 'Larb' });
+  assert.equal(cleanBrand(null), null);
+  assert.equal(cleanBrand('Tamarine'), null);
+  assert.equal(cleanBrand([seed]), null);
+  assert.equal(cleanBrand({ name: 7 }), null);
+  assert.equal(cleanBrand({ ...seed, name: 'x'.repeat(500) })!.name.length, 120);
+  assert.equal(cleanBrand({ ...seed, primaryColor: '#f5c542' })!.primaryColor, '#f5c542');
 });

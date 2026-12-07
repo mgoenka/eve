@@ -204,6 +204,9 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
   // Auto-suggest a special the moment we have a name + city. The dish becomes
   // a placeholder the user can either keep or overwrite. Runs once.
   const autoSuggestedRef = useRef(false);
+  // A demo chip asks again for its restaurant (bumps this); a suggestion for an earlier restaurant is dropped.
+  const [suggestNonce, setSuggestNonce] = useState(0);
+  const suggestSeqRef = useRef(0);
   // Speculative: waits for the Sparks balance and runs only when it can't spend Sparks the user didn't choose to.
   const creditsLoaded = useCredits().loaded;
   useEffect(() => {
@@ -211,6 +214,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
     if (!name.trim() || !city.trim()) return;
     if (!speculativeAiAllowed()) return;
     autoSuggestedRef.current = true;
+    const seq = ++suggestSeqRef.current;
     setSuggesting(true);
     // Automatic on page open: never pops the AI-credits sheet (Android app).
     suggestSpecial(
@@ -223,15 +227,23 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
       { background: true }
     )
       .then((result) => {
+        if (seq !== suggestSeqRef.current) return;
         setSuggestion(result);
-        if (!dishName) setDishName(result.dishName);
-        if (!dishDescription) setDishDescription(result.dishDescription);
+        // Only fill what is still empty now: a dish typed while Eve was reading stays.
+        setDishName((cur) => cur || result.dishName);
+        setDishDescription((cur) => cur || result.dishDescription);
       })
       .catch(() => {})
-      .finally(() => setSuggesting(false));
-  }, [creditsLoaded]);
+      .finally(() => {
+        if (seq === suggestSeqRef.current) setSuggesting(false);
+      });
+  }, [creditsLoaded, suggestNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const generatingRef = useRef(false);
   const generate = async () => {
+    // Two taps in one frame both see generating false: the ref keeps it to one charged kit.
+    if (generatingRef.current) return;
+    generatingRef.current = true;
     // "Regenerate" asks for a new pack; a first generate may reuse an
     // identical one the server already made.
     const regenerating = !!pack;
@@ -285,11 +297,17 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
       if (!ctrl.signal.aborted) setError(err?.message || 'Eve could not put tonight together.');
     } finally {
       if (generateAbortRef.current === ctrl) generateAbortRef.current = null;
+      generatingRef.current = false;
       setGenerating(false);
     }
   };
 
+  const pickingRef = useRef(false);
   const pickDifferent = async () => {
+    // One charged suggestion at a time (a double tap, or while the first one is still loading).
+    if (suggesting || pickingRef.current) return;
+    pickingRef.current = true;
+    const seq = ++suggestSeqRef.current;
     setError(null);
     setSuggesting(true);
     try {
@@ -300,14 +318,16 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         signatureDishes: signature,
         fresh: true,
       });
+      if (seq !== suggestSeqRef.current) return;
       setSuggestion(result);
       setDishName(result.dishName);
       setDishDescription(result.dishDescription);
       setPack(null);
     } catch (err: any) {
-      setError(err?.message || 'Suggest failed');
+      if (seq === suggestSeqRef.current) setError(err?.message || 'Eve couldn\u2019t pick another dish just now. Try again.');
     } finally {
-      setSuggesting(false);
+      pickingRef.current = false;
+      if (seq === suggestSeqRef.current) setSuggesting(false);
     }
   };
 
@@ -532,14 +552,15 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                 Brand voice <span className="opacity-75">(optional)</span>
               </label>
-              <input
-                type="text"
+              {/* Grows with its text (two lines at least), like Signature dishes: one line showed only a brand voice's first words. */}
+              <textarea
+                rows={2}
                 value={voice}
                 maxLength={300}
                 onChange={(e) => setVoice(e.target.value)}
                 onFocus={(e) => { if (e.target.value === seed.voice) e.target.select(); }}
                 placeholder={seed.voice}
-                className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] ${ghostClass(voice, seed.voice)}`}
+                className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] leading-relaxed resize-none field-sizing-content min-h-[4.75rem] max-h-60 ${ghostClass(voice, seed.voice)}`}
               />
             </div>
           </div>
@@ -555,7 +576,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               onChange={(e) => setSignature(e.target.value)}
               onFocus={(e) => { if (e.target.value === seed.signatureDishes) e.target.select(); }}
               placeholder={seed.signatureDishes}
-              className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] leading-relaxed resize-none ${ghostClass(signature, seed.signatureDishes)}`}
+              className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] leading-relaxed resize-none field-sizing-content min-h-[4.75rem] max-h-60 ${ghostClass(signature, seed.signatureDishes)}`}
             />
           </div>
 
@@ -576,11 +597,15 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   setPack(null);
                   setPosted(false);
                   setEvePulse(null);
+                  // Eve reads this restaurant's reviews again (the auto-suggest only ran for the first one before).
                   autoSuggestedRef.current = false;
+                  suggestSeqRef.current++;
+                  setSuggesting(false);
+                  setSuggestNonce((n) => n + 1);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream"
+                className="hit-44 relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream"
               >
-                <SparklesIcon size={11} />
+                <SparklesIcon size={12} />
                 {d.name}
               </button>
             ))}
@@ -616,12 +641,14 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                 <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                   Tonight's note <span className="opacity-75">(optional)</span>
                 </label>
-                <input
+                {/* Grows with its text (two lines at least): Eve's note is a sentence or two, and one line cut it off. */}
+                <textarea
+                  rows={2}
                   value={dishDescription}
                   maxLength={400}
                   onChange={(e) => setDishDescription(e.target.value)}
                   placeholder={suggestion?.dishDescription || 'e.g. Made with the new spice blend, small batch'}
-                  className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] ${
+                  className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] leading-relaxed resize-none field-sizing-content min-h-[4.75rem] max-h-60 ${
                     !dishDescription
                       ? 'text-eve-cream placeholder:text-eve-cream/55 placeholder:italic placeholder:font-serif'
                       : 'text-eve-cream'
@@ -640,7 +667,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                       <button
                         key={i}
                         onClick={() => { setDishName(a.dishName); setDishDescription(a.rationale); }}
-                        className="text-eve-cream/85 underline decoration-dotted underline-offset-2 hover:text-eve-rose ml-1"
+                        className="hit-44 relative text-eve-cream/85 underline decoration-dotted underline-offset-2 hover:text-eve-rose ml-1"
                       >
                         {a.dishName}{i < Math.min(2, suggestion.alternatives.length - 1) ? ',' : ''}
                       </button>
@@ -681,7 +708,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               {generating && (
                 <button
                   onClick={() => generateAbortRef.current?.abort()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors"
+                  className="hit-44 relative inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors"
                 >
                   Cancel
                 </button>
@@ -689,10 +716,12 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               {!generating && pack && (
                 <button
                   onClick={pickDifferent}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors"
+                  disabled={suggesting}
+                  aria-busy={suggesting || undefined}
+                  className="hit-44 relative inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors disabled:opacity-60 disabled:cursor-wait"
                   title="Pick a different dish from reviews / trends"
                 >
-                  <Lightbulb size={12} />
+                  {suggesting ? <Loader2 size={12} className="animate-spin" /> : <Lightbulb size={12} />}
                   Different dish
                 </button>
               )}
@@ -755,27 +784,27 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   {!igConnected && igAvailable && (
                     <a
                       href={`/api/auth/instagram/start?brandId=${encodeURIComponent(brandId)}`}
-                      className="px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-bold tracking-wide uppercase text-eve-cream/85 border border-white/15 hover:border-eve-gold/45 inline-flex items-center gap-1"
+                      className="hit-44 relative px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-bold tracking-wide uppercase text-eve-cream/85 border border-white/15 hover:border-eve-gold/45 inline-flex items-center gap-1"
                       title="Connect Instagram for one-click publishing"
                     >
-                      <LinkIcon size={10} />
+                      <LinkIcon size={12} />
                       Connect IG
                     </a>
                   )}
                   <button
                     onClick={igConnected ? publishToInstagramAPI : openInstagramShare}
                     disabled={igPublishing}
-                    className="px-3 py-1 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 hover:from-pink-500/30 hover:to-purple-500/30 border border-pink-400/40 text-xs font-bold tracking-wide uppercase text-pink-300 inline-flex items-center gap-1 disabled:opacity-50"
+                    className="hit-44 relative px-3 py-1 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 hover:from-pink-500/30 hover:to-purple-500/30 border border-pink-400/40 text-xs font-bold tracking-wide uppercase text-pink-300 inline-flex items-center gap-1 disabled:opacity-50"
                     title={igConnected ? 'Post directly to Instagram' : 'Copy + open Instagram'}
                   >
                     {igPublishing ? (
-                      <Loader2 size={10} className="animate-spin" />
+                      <Loader2 size={12} className="animate-spin" />
                     ) : copied === 'ig_published' ? (
-                      <CheckIcon size={10} />
+                      <CheckIcon size={12} />
                     ) : copied === 'ig_share' ? (
-                      <CheckIcon size={10} />
+                      <CheckIcon size={12} />
                     ) : (
-                      <InstagramGlyph size={10} />
+                      <InstagramGlyph size={12} />
                     )}
                     {igPublishing
                       ? 'Posting…'
@@ -798,18 +827,18 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                       }
                       aria-label="Download the picture"
                       title="Download the picture"
-                      className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
+                      className="hit-44 relative px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                     >
-                      <DownloadIcon size={10} />
+                      <DownloadIcon size={12} />
                     </button>
                   )}
                   <button
                     onClick={() => copyToClipboard('ig', `${pack.instagramPost.caption}\n\n${pack.instagramPost.hashtags.map((h) => '#' + h).join(' ')}`)}
                     aria-label={copied === 'ig' ? 'Caption copied' : 'Copy the caption and hashtags'}
                     title="Copy the caption and hashtags"
-                    className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
+                    className="hit-44 relative px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                   >
-                    {copied === 'ig' ? <CheckIcon size={10} /> : <CopyIcon size={10} />}
+                    {copied === 'ig' ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
                   </button>
                 </div>
               </header>
@@ -853,9 +882,9 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                 />
                 <button
                   onClick={() => copyToClipboard('reel', pack.reel.fullVoiceoverScript)}
-                  className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
+                  className="hit-44 relative px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                 >
-                  {copied === 'reel' ? <CheckIcon size={10} /> : <CopyIcon size={10} />} script
+                  {copied === 'reel' ? <CheckIcon size={12} /> : <CopyIcon size={12} />} script
                 </button>
                 </div>
               </header>
@@ -913,9 +942,9 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                       `${pack.menuCard.name} ${pack.menuCard.suggestedPrice ? `— ${pack.menuCard.suggestedPrice}` : ''}\n${pack.menuCard.description}\n\n${pack.menuCard.allergenTags.join(' · ')}`
                     )
                   }
-                  className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
+                  className="hit-44 relative px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                 >
-                  <DownloadIcon size={10} /> txt
+                  <DownloadIcon size={12} /> txt
                 </button>
                 </div>
               </header>
@@ -961,9 +990,9 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                       `Subject: ${pack.emailBlast.subject}\n\n${pack.emailBlast.bodyHtml.replace(/<[^>]+>/g, '')}\n\n— SMS —\n${pack.smsBlast}`
                     )
                   }
-                  className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
+                  className="hit-44 relative px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"
                 >
-                  {copied === 'email' ? <CheckIcon size={10} /> : <CopyIcon size={10} />} all
+                  {copied === 'email' ? <CheckIcon size={12} /> : <CopyIcon size={12} />} all
                 </button>
                 </div>
               </header>

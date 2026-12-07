@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { removeStop } from './planEdit';
+import { removeStop, swapStops } from './planEdit';
 
 const stops = [
   { name: 'Dinner', approxArrival: '7:30 PM', durationMinutes: 60, walkMinutesFromPrev: 0 },
@@ -48,4 +48,16 @@ test('Earlier: an hour before the first stop, never before 3 PM, never later tha
   assert.equal(earlierStart('2:30 PM'), null);
   assert.equal(earlierStart('12:30 AM'), null);
   assert.equal(earlierStart(''), null);
+});
+
+test('swap: two stops trade places, the evening starts at the same time, each place keeps its walk', () => {
+  assert.deepEqual(view(swapStops(stops, 1)), ['7:30 PM Dinner +0', '8:40 PM Drinks +10', '9:50 PM Dessert +10', '10:30 PM Walk +10']);
+  assert.deepEqual(view(swapStops(stops, 0)), ['7:30 PM Dessert +0', '8:10 PM Dinner +10', '9:20 PM Drinks +10', '10:30 PM Walk +10']);
+});
+
+test('swap twice is the evening it was; the last stop has no next to swap with', () => {
+  assert.deepEqual(view(swapStops(swapStops(stops, 2), 2)), view(stops));
+  assert.equal(swapStops(stops, 3), stops);
+  assert.equal(swapStops(stops, -1), stops);
+  assert.equal(swapStops(stops, 0.5), stops);
 });

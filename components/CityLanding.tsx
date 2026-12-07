@@ -3,7 +3,10 @@ import { MapPin, Utensils, BadgeDollarSign } from 'lucide-react';
 import { EveLogo } from './EveLogo';
 import type { CityContent } from '../data/cities';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppHeader, ArrowRightIcon, COPYRIGHT, PRIVACY_URL, SparklesIcon, TERMS_URL, isNativeApp } from '../ui-kit';
+import { AppFooter, AppHeader, ArrowRightIcon, SparklesIcon, isNativeApp } from '../ui-kit';
+
+/** Small italic links with an invisible 44 px hit area (the look is unchanged). */
+const SIGNOFF_LINK = "relative hover:text-eve-cream before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']";
 
 interface Props {
   city: CityContent;
@@ -36,7 +39,7 @@ export function CityLanding({ city, onPlanInCity }: Props) {
           <>
           <a
             href="/pricing"
-            className="p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all text-xs font-semibold text-eve-cream/70"
+            className="hit-44 relative p-2 md:p-2.5 h-10 min-w-10 flex items-center justify-center bg-eve-ink-soft rounded-xl border border-white/[0.08] hover:bg-mg-surface-2 transition-all text-xs font-semibold text-eve-cream/70"
             aria-label="Pricing"
             title="Pricing"
           >
@@ -124,40 +127,21 @@ export function CityLanding({ city, onPlanInCity }: Props) {
         </section>
       </main>
 
-      <footer>
-        <p className="text-center py-8 px-6 text-[11px] text-white/55 italic font-serif">
+      {/* Eve's sign-off links (each with a 44 px tap area), then the kit footer bar every app shows. */}
+      <p className="mt-auto text-center py-8 px-6 text-[11px] text-white/55 italic font-serif">
         Yours, quietly. <span className="text-eve-cream/40 not-italic">·</span>{' '}
-        <a href="/" className="hover:text-eve-cream">Eve home</a>{' '}
+        <a href="/" className={SIGNOFF_LINK}>Eve home</a>{' '}
         <span className="text-eve-cream/40">·</span>{' '}
-        <a href="/restaurant" className="hover:text-eve-cream">For restaurants</a>
+        <a href="/restaurant" className={SIGNOFF_LINK}>For restaurants</a>
         {!native && (
           <>
             {' '}
             <span className="text-eve-cream/40">·</span>{' '}
-            <a href="/pricing" className="hover:text-eve-cream">Pricing</a>
+            <a href="/pricing" className={SIGNOFF_LINK}>Pricing</a>
           </>
         )}
-        </p>
-        <div className="border-t border-mg-border-subtle px-4 py-3 flex flex-col items-center text-center gap-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:text-left sm:gap-2 text-[10px] text-mg-muted">
-          <span>
-            {!native && (<>
-            Last Updated:{' '}
-            {new Date(document.lastModified).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}{' '}
-            {new Date(document.lastModified).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}
-            </>)}
-          </span>
-          <span className="sm:text-center">© {new Date().getFullYear()} {COPYRIGHT}</span>
-          <span className="sm:justify-self-end flex items-center gap-2">
-            <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="hover:text-mg-text transition-colors">
-              Privacy Policy
-            </a>
-            <span aria-hidden="true">·</span>
-            <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="hover:text-mg-text transition-colors">
-              Terms
-            </a>
-          </span>
-        </div>
-      </footer>
+      </p>
+      <AppFooter className="mt-0" />
     </div>
   );
 }
