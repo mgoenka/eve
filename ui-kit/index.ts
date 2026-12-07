@@ -55,6 +55,11 @@ export { AiCreditsHost, CreditsChip, CreditsSheet, useCredits, aiCreditsRuleSect
 export type { CreditsChipProps } from './components/AiCredits';
 export { JoinScanButton, useNativeJoinScan } from './components/JoinScanButton';
 export type { JoinScanButtonProps, UseNativeJoinScanOptions, NativeJoinScan } from './components/JoinScanButton';
+// "Join an open room" (docs/open-rooms.md): rooms on this Wi-Fi, nearby and from before, one tap to join.
+export { OpenRooms } from './components/OpenRooms';
+export type { OpenRoomsProps } from './components/OpenRooms';
+export { watchOpenRooms, mergeOpenRooms, openRoomsUrl, OPEN_ROOM_TAGS, type OpenRoomRow, type OpenRoomSource, type WatchOpenRoomsOptions } from './utils/openRooms';
+export { rememberRoom, recentRooms, forgetRoom, RECENT_ROOMS_MAX, RECENT_ROOMS_TTL_MS, type RecentRoom } from './utils/recentRooms';
 export { NotifyTurnPrompt } from './components/NotifyTurnPrompt';
 export type { NotifyTurnPromptProps } from './components/NotifyTurnPrompt';
 export { LazyQRCode } from './components/LazyQRCode';
@@ -133,12 +138,13 @@ export { createLazySocket, IDLE_DISCONNECT_EVENT } from './utils/lazySocket';
 // Rooms with no internet (docs/nearby-play.md): a room server on the host's device, phone-to-phone links, and one
 // game socket that moves between the server and a device room.
 export { LocalServer, LocalServerSocket, LocalClientSocket, loopbackPair, LOCAL_ROOM_PROTOCOL, KEEPALIVE_MS, DEAD_AFTER_MS, type Link, type LocalServerOptions, type LocalClientOptions } from './utils/localRoom';
-export { nearbyTransport, nativeNearbyTransport, devNearbyTransport, type NearbyTransport, type NearbyRoomOffer } from './utils/nearby';
+export { nearbyTransport, nativeNearbyTransport, devNearbyTransport, browseNearby, type NearbyTransport, type NearbyRoomOffer, type NearbyRoomSeen, type NearbyBrowse, type NearbyBrowseOptions } from './utils/nearby';
 export { createRoomSocket, type RoomSocket, type RoomSocketLike, type RoomSocketMode } from './utils/roomTransport';
 // Side effect: automated browsers tag their requests so AI routes answer with free fixtures.
 export { isAutomatedBrowser, AI_TEST_HEADER } from './utils/testMode';
 export type { LazySocketOptions } from './utils/lazySocket';
 export { safeGet, safeSet, safeRemove, readJson, onStoredKeyChange } from './utils/storage';
+export { parkGame, parkedGame, resumeParkedGame, dropParkedGame, PARKED_GAME_MAX_AGE, type ParkedGame } from './utils/parkedGame';
 export { isNativeApp, nativePlatform, goToHub, NATIVE_UA_TOKEN, isTvDevice, applyTvClass, installDpadNav } from './utils/native';
 export {
   nativeShell,

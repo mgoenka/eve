@@ -28,7 +28,7 @@ export const APPS: CatalogApp[] = [
   { id: 'familyfeud', name: 'Faceoff', url: 'https://faceoff.mohitgoenka.com/', play: 'com.mohitgoenka.faceoff', kind: 'game', party: true, emoji: '📋', blurb: 'Guess the top survey answers' },
   { id: 'jeopardy', name: 'Trivio', url: 'https://trivio.mohitgoenka.com/', play: 'com.mohitgoenka.trivio', kind: 'game', party: true, emoji: '❓', blurb: 'Trivia board on any topic' },
   { id: 'kbc', name: 'Ascend', url: 'https://ascend.mohitgoenka.com/', play: 'com.mohitgoenka.ascend', kind: 'game', party: true, emoji: '🏆', blurb: 'Climb the quiz ladder' },
-  { id: 'wheeloffortune', name: 'Spello', url: 'https://spello.mohitgoenka.com/', play: 'com.mohitgoenka.spello', playPending: true, kind: 'game', party: true, emoji: '🎡', blurb: 'Spin, guess letters, solve' },
+  { id: 'wheeloffortune', name: 'Spello', url: 'https://spello.mohitgoenka.com/', play: 'com.mohitgoenka.spello', kind: 'game', party: true, emoji: '🎡', blurb: 'Spin, guess letters, solve' },
   { id: 'priceisright', name: 'Showcase', url: 'https://showcase.mohitgoenka.com/', play: 'com.mohitgoenka.showcase', playPending: true, kind: 'game', party: true, emoji: '🏷️', blurb: 'Guess the price, win the show' },
   { id: 'witsandwagers', name: 'Ballpark', url: 'https://ballpark.mohitgoenka.com/', play: 'com.mohitgoenka.ballpark', kind: 'game', party: true, emoji: '🎯', blurb: 'Guess numbers, back the closest' },
   { id: 'bingo', name: 'Bingo', url: 'https://bingo.mohitgoenka.com/', play: 'com.mohitgoenka.bingo', playPending: true, kind: 'game', party: true, emoji: '🎱', blurb: 'Bingo with any theme' },

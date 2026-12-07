@@ -285,7 +285,8 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
     const rx = pad + (1 - a) * 80;
     const ry = y + i * (rowH + rowGap);
     const rw = W - pad * 2;
-    const isWin = p.winner || (!anyWinner && i === 0);
+    // No winner marked: the top row stands out, unless the card has no places (marker 'none': nobody won).
+    const isWin = p.winner || (!anyWinner && i === 0 && ranks);
     ctx.globalAlpha = a;
     roundRect(ctx, rx, ry, rw, rowH, 26);
     ctx.fillStyle = isWin ? hexA(accent, 0.16) : 'rgba(255,255,255,0.05)';

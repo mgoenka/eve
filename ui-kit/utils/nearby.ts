@@ -9,7 +9,7 @@
  *  - Tests and development: a BroadcastChannel between tabs of one browser (`?nearbyDev=1`), same frames.
  *  - Anything else (a browser, an iPhone): none; the game stays online-only.
  */
-import { nameKey } from './names';
+import { nameKey, roomCodeKey } from './names';
 import type { Link } from './localRoom';
 
 export interface NearbyRoomOffer {
@@ -25,6 +25,21 @@ export interface NearbyOfferOptions {
   aliases?: string[];
 }
 
+/** A nearby room found by browse(): its room code only. */
+export interface NearbyRoomSeen {
+  code: string;
+}
+
+export interface NearbyBrowse {
+  /** Stop looking now (the timeout stops it by itself). */
+  stop(): void;
+}
+
+export interface NearbyBrowseOptions {
+  /** How long to look (ms, default 8000, 1000 to 30000). */
+  timeoutMs?: number;
+}
+
 export interface NearbyTransport {
   readonly kind: 'native' | 'dev';
   /** Ask for what nearby play needs (the Nearby devices permission, Bluetooth on). False if the player said no. */
@@ -35,7 +50,21 @@ export interface NearbyTransport {
   offer(room: string, onPeer: (link: Link) => void, opts?: NearbyOfferOptions): Promise<NearbyRoomOffer>;
   /** Find `room` nearby and connect to it: a Link, or null when it wasn't found within `timeoutMs`. */
   find(room: string, timeoutMs: number): Promise<Link | null>;
+  /**
+   * List the rooms nearby hosts of this app offer ("Join an open room", docs/open-rooms.md): `onRooms` gets the
+   * whole list each time it changes (room codes only), until `timeoutMs` or stop(). Never asks for a permission or
+   * turns a radio on. Absent where the shell can't (Android apps from before the browse bridge, the web).
+   */
+  browse?(onRooms: (rooms: NearbyRoomSeen[]) => void, opts?: NearbyBrowseOptions): NearbyBrowse;
 }
+
+const BROWSE_DEFAULT_MS = 8000;
+const browseMs = (ms: number | undefined) => Math.max(1000, Math.min(30_000, Math.round(Number(ms) || BROWSE_DEFAULT_MS)));
+/** A room code from a nearby advertisement, or '' when it isn't one (another app's or a broken name). */
+const seenCode = (raw: unknown): string => {
+  const k = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return k && k === roomCodeKey(k) ? k : '';
+};
 
 type Listener<T> = (v: T) => void;
 
@@ -62,7 +91,9 @@ type DevMsg =
   | { k: 'offer'; room: string; host: string; to?: string }
   | { k: 'open'; room: string; to: string; from: string }
   | { k: 'msg'; to: string; from: string; d: string }
-  | { k: 'close'; to: string; from: string };
+  | { k: 'close'; to: string; from: string }
+  | { k: 'browse'; from: string }
+  | { k: 'gone'; room: string; host: string };
 
 /** Nearby between tabs of one browser (BroadcastChannel), for tests and development. */
 export function devNearbyTransport(scope: string): NearbyTransport | null {
@@ -81,6 +112,8 @@ export function devNearbyTransport(scope: string): NearbyTransport | null {
         const m = e.data;
         // A phone looking for an old name gets an offer under that name (it connects to it as asked).
         if (m.k === 'find' && names.has(m.room)) ch.postMessage({ k: 'offer', room: m.room, host: me, to: m.from } satisfies DevMsg);
+        // A phone listing nearby rooms gets the current name only.
+        else if (m.k === 'browse') ch.postMessage({ k: 'offer', room, host: me, to: m.from } satisfies DevMsg);
         else if (m.k === 'open' && m.to === me && names.has(m.room) && !peers.has(m.from)) {
           const peer = m.from;
           const link = makeLink((d) => ch.postMessage({ k: 'msg', to: peer, from: me, d } satisfies DevMsg), () => { peers.delete(peer); ch.postMessage({ k: 'close', to: peer, from: me } satisfies DevMsg); });
@@ -90,7 +123,7 @@ export function devNearbyTransport(scope: string): NearbyTransport | null {
         else if (m.k === 'close' && m.to === me) { peers.get(m.from)?.closed(); peers.delete(m.from); }
       };
       ch.postMessage({ k: 'offer', room, host: me } satisfies DevMsg);
-      return { stop() { for (const l of [...peers.values()]) l.close(); ch.close(); } };
+      return { stop() { for (const l of [...peers.values()]) l.close(); ch.postMessage({ k: 'gone', room, host: me } satisfies DevMsg); ch.close(); } };
     },
     find(room, timeoutMs) {
       room = nameKey(room); // rooms match whatever the case (the shell compares names exactly)
@@ -115,6 +148,25 @@ export function devNearbyTransport(scope: string): NearbyTransport | null {
         ch.postMessage({ k: 'find', room, from: me } satisfies DevMsg);
       });
     },
+    browse(onRooms, opts) {
+      const ch = new BroadcastChannel(name);
+      const me = randomId();
+      const hosts = new Map<string, string>(); // host id → room
+      let done = false;
+      const report = () => onRooms([...new Set(hosts.values())].map((code) => ({ code })));
+      const finish = () => { if (done) return; done = true; clearTimeout(timer); ch.close(); };
+      const timer = setTimeout(finish, browseMs(opts?.timeoutMs));
+      ch.onmessage = (e: MessageEvent<DevMsg>) => {
+        const m = e.data;
+        if (done) return;
+        if (m.k === 'offer' && (!m.to || m.to === me)) {
+          const code = seenCode(m.room);
+          if (code && hosts.get(m.host) !== code) { hosts.set(m.host, code); report(); }
+        } else if (m.k === 'gone' && hosts.delete(m.host)) report();
+      };
+      ch.postMessage({ k: 'browse', from: me } satisfies DevMsg);
+      return { stop: finish };
+    },
   };
 }
 
@@ -128,9 +180,13 @@ interface NativeNearby {
   send(endpointId: string, data: string): Promise<void>;
   drop(endpointId: string): Promise<void>;
   stop(): Promise<void>;
+  /** List nearby hosts of this app (seen / gone / browse_done events); shells with the browse bridge only. */
+  browse?(opts: { timeoutMs: number }): Promise<void>;
+  /** End a browse early (does nothing while hosting or joining). */
+  browseStop?(): Promise<void>;
 }
 /** detail of the window 'mg-nearby' event the shell dispatches. */
-interface NearbyEvent { type: 'found' | 'lost' | 'connected' | 'disconnected' | 'message' | 'error'; endpointId?: string; room?: string; data?: string; message?: string }
+interface NearbyEvent { type: 'found' | 'lost' | 'connected' | 'disconnected' | 'message' | 'error' | 'seen' | 'gone' | 'browse_done'; endpointId?: string; room?: string; data?: string; message?: string }
 
 function nativeBridge(): NativeNearby | null {
   if (typeof window === 'undefined') return null;
@@ -220,7 +276,60 @@ export function nativeNearbyTransport(): NearbyTransport | null {
         void n.discover({ room }).catch(() => finish(null));
       });
     },
+    ...(typeof n.browse === 'function' ? { browse: (onRooms: (rooms: NearbyRoomSeen[]) => void, opts?: NearbyBrowseOptions) => nativeBrowse(n, onRooms, opts) } : {}),
   };
+}
+
+/**
+ * The shell's browse (MGNearby.browse): it discovers every host of this app and reports room codes as 'seen' /
+ * 'gone', then 'browse_done' after the timeout. Hosting or joining stops it (the shell holds one role at a time),
+ * and a browse never interrupts them ('error' busy). Only the shell's own end, or stop(), ends it here.
+ */
+function nativeBrowse(n: NativeNearby, onRooms: (rooms: NearbyRoomSeen[]) => void, opts?: NearbyBrowseOptions): NearbyBrowse {
+  const ms = browseMs(opts?.timeoutMs);
+  const rooms = new Set<string>();
+  let done = false;
+  const report = () => onRooms([...rooms].map((code) => ({ code })));
+  const finish = (stopShell: boolean) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    off();
+    if (stopShell) void n.browseStop?.().catch(() => {});
+  };
+  const off = onNearby((e) => {
+    if (done) return;
+    if (e.type === 'seen' || e.type === 'gone') {
+      const code = seenCode(e.room);
+      if (!code) return;
+      if (e.type === 'seen' ? !rooms.has(code) && rooms.add(code) : rooms.delete(code)) report();
+    } else if (e.type === 'browse_done' || (e.type === 'error' && (e.message === 'browse_failed' || e.message === 'busy'))) finish(false);
+  });
+  // The shell ends a browse itself; this is the backstop if its end never arrives (a shell gone quiet).
+  const timer = setTimeout(() => finish(true), ms + 1500);
+  void n.browse!({ timeoutMs: ms }).catch(() => finish(false));
+  return { stop: () => finish(true) };
+}
+
+/**
+ * List the rooms nearby hosts of this app offer, with no internet needed (the Android app; `?nearbyDev=1` tabs in
+ * development). `onRooms` gets the whole list each time it changes. Nothing happens — no call, no prompt — on the
+ * web, in Android apps from before the browse bridge, or while the Nearby devices permission isn't granted or
+ * Bluetooth is off. Returns a stop function.
+ */
+export function browseNearby(onRooms: (rooms: NearbyRoomSeen[]) => void, opts: NearbyBrowseOptions & { scope?: string } = {}): () => void {
+  const t = nearbyTransport(opts.scope ?? 'room');
+  if (!t?.browse) return () => {};
+  let stopped = false;
+  let b: NearbyBrowse | null = null;
+  void (async () => {
+    if (t.status) {
+      const s = await t.status().catch(() => null);
+      if (!s || !s.available || s.permission !== 'granted' || !s.radios) return;
+    }
+    if (!stopped) b = t.browse!(onRooms, opts);
+  })();
+  return () => { stopped = true; b?.stop(); };
 }
 
 /** Valid earlier names for an offer: lowercase room codes, not the room itself, no separators, at most 2. */
