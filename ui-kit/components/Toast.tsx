@@ -116,7 +116,7 @@ export function ToastProvider({ children, position = 'bottom', max = 3 }: ToastP
                       t.action?.onClick();
                       dismiss(t.id);
                     }}
-                    className="-my-1 min-h-9 shrink-0 rounded-mg-sm bg-mg-gold px-3 text-sm font-semibold text-mg-on-gold hover:bg-mg-gold-hover"
+                    className="relative -my-1 min-h-9 shrink-0 rounded-mg-sm bg-mg-gold px-3 text-sm font-semibold text-mg-on-gold hover:bg-mg-gold-hover before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
                   >
                     {t.action.label}
                   </button>

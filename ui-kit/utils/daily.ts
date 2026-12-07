@@ -29,6 +29,23 @@ export function localDayKey(now: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * A 'YYYY-MM-DD' day key in the player's own date format ("Dec 7", "7 Dec"; with `year`: "Dec 7, 2026"), read as a
+ * local calendar day (never shifted by the time zone). Anything that isn't a real day comes back as it is. Share text
+ * should keep the key itself, which reads the same everywhere.
+ */
+export function dayLabel(day: string, opts: { year?: boolean; locale?: string } = {}): string {
+  if (!DAY_RE.test(day)) return day;
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  const date = new Date(y, m - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return day;
+  try {
+    return date.toLocaleDateString(opts.locale, { month: 'short', day: 'numeric', ...(opts.year ? { year: 'numeric' } : {}) });
+  } catch {
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(opts.year ? { year: 'numeric' } : {}) });
+  }
+}
+
 /** The day before / after a 'YYYY-MM-DD' key (calendar days, no time zone involved). */
 export function shiftDayKey(day: string, by: number): string {
   if (!DAY_RE.test(day)) return day;

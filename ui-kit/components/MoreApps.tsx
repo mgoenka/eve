@@ -29,7 +29,7 @@ export function MoreApps({ title = "More from Mohit's Creations", count = 3, kin
       <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
         <h2 className="text-sm font-semibold text-mg-muted">{title}</h2>
         {!native ? (
-          <a href={HUB_URL} target="_blank" rel="noopener noreferrer" className="relative text-xs text-mg-gold hover:underline before:absolute before:-inset-x-2 before:-inset-y-3.5 before:content-['']">
+          <a href={HUB_URL} target="_blank" rel="noopener noreferrer" className="relative text-xs text-mg-gold hover:underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']">
             See all
           </a>
         ) : null}

@@ -206,7 +206,7 @@ export function ReportContentButton({ variant = 'icon', label = 'Report content'
         <button
           {...common}
           className={cx(
-            'relative inline-flex min-h-8 items-center gap-1.5 rounded-mg-sm px-1.5 text-xs font-medium text-mg-subtle transition-colors hover:text-mg-text disabled:cursor-default disabled:opacity-60 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[""]',
+            'relative inline-flex min-h-8 items-center gap-1.5 rounded-mg-sm px-1.5 text-xs font-medium text-mg-subtle transition-colors hover:text-mg-text disabled:cursor-default disabled:opacity-60 before:absolute before:-inset-y-2 before:inset-x-0 before:content-[""]',
             className,
           )}
         >

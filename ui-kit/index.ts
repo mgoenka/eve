@@ -112,7 +112,7 @@ export type { FirstUseTipProps } from './components/FirstUseTip';
 export { NextDailyCountdown } from './components/NextDailyCountdown';
 export type { NextDailyCountdownProps } from './components/NextDailyCountdown';
 export { firstUseSeen, markFirstUseSeen, resetFirstUseTips } from './utils/firstUse';
-export { localDayKey, shiftDayKey, msUntilNextDay, formatUntil, recordDailyPlay, currentStreak, mergeStreaks, streakMilestone } from './utils/daily';
+export { localDayKey, dayLabel, shiftDayKey, msUntilNextDay, formatUntil, recordDailyPlay, currentStreak, mergeStreaks, streakMilestone } from './utils/daily';
 export type { DailyStreak } from './utils/daily';
 export type { UseBackedUpStateOptions } from './hooks/useBackedUpState';
 export { useMediaQuery, useIsPhone } from './hooks/useMediaQuery';

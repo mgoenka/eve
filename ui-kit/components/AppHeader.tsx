@@ -229,7 +229,7 @@ export function AppHeader({
       {iconNode}
     </>
   );
-  const titleBox = cx('flex min-h-11 min-w-0 items-center gap-2', hasLeft ? 'justify-start sm:justify-center' : 'justify-start');
+  const titleBox = cx('flex min-h-11 min-w-11 items-center gap-2', hasLeft ? 'justify-start sm:justify-center' : 'justify-start');
 
   const settingsAction = onSettings ?? (settingsSheet === false ? undefined : () => setOwnSettingsOpen(true));
   const soundIcon = sound ? sound.muted ? <VolumeOffIcon size={ICON} className="text-mg-subtle" /> : <VolumeOnIcon size={ICON} className="text-mg-gold" /> : null;
