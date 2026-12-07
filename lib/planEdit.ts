@@ -1,5 +1,5 @@
 // Small edits to a finished plan that need no AI (free, and they work offline).
-import { normalizeArrivals } from '../server/planTimes';
+import { normalizeArrivals, parseClock } from '../server/planTimes';
 
 /** The fewest stops an evening keeps: removing goes no lower. */
 export const MIN_STOPS = 2;
@@ -27,4 +27,38 @@ export function removeStop<T extends TimedStop>(stops: T[], index: number): T[] 
   }
   // Re-time from the (new) first stop's own arrival, so nothing before the skipped stop moves.
   return normalizeArrivals(next, next[0]!.approxArrival);
+}
+
+/** Earliest start the Earlier chip moves an evening to (3 PM). */
+export const EARLIEST_START = 15 * 60;
+
+/** "19:30" (the form's start time) or "7:30 PM" (a card's arrival) -> minutes after midnight, or null. */
+export function startMinutes(text: string): number | null {
+  return parseClock(text);
+}
+
+/** Minutes after midnight -> "19:30" (the form's start time). */
+export function hhmm(minutes: number): string {
+  const t = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The same evening starting at `start` ("19:30"): every stop keeps its place, length and walk, and moves by the
+ * same amount. Returns the same list when `start` can't be read or nothing moves.
+ */
+export function retimeEvening<T extends TimedStop>(stops: T[], start: string): T[] {
+  if (!stops.length || parseClock(start) === null) return stops;
+  const next = normalizeArrivals(stops, start);
+  return next.every((s, i) => s.approxArrival === stops[i]!.approxArrival) ? stops : next;
+}
+
+/**
+ * Where the Earlier chip moves the evening: an hour before its first stop, never before EARLIEST_START, and never
+ * later than it starts now. Null when it already starts at or before EARLIEST_START (or the time can't be read).
+ */
+export function earlierStart(firstArrival: string): string | null {
+  const now = parseClock(firstArrival);
+  if (now === null || now <= EARLIEST_START) return null;
+  return hhmm(Math.max(EARLIEST_START, now - 60));
 }

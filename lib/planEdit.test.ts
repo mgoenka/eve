@@ -30,3 +30,22 @@ test('never below two stops, and a bad index changes nothing', () => {
   assert.equal(removeStop(stops, 1.5), stops);
   assert.equal(stops.length, 4); // the input list is untouched
 });
+
+test('retime: every stop moves by the same amount, walks and lengths kept', async () => {
+  const { retimeEvening } = await import('./planEdit');
+  assert.deepEqual(view(retimeEvening(stops, '18:00')), ['6:00 PM Dinner +0', '7:10 PM Dessert +10', '7:50 PM Drinks +10', '9:00 PM Walk +10']);
+  assert.deepEqual(view(retimeEvening(stops, '23:30')).slice(-1), ['2:30 AM Walk +10']); // past midnight wraps
+  assert.equal(retimeEvening(stops, '19:30'), stops); // nothing moves: the same list
+  assert.equal(retimeEvening(stops, 'soon'), stops);
+});
+
+test('Earlier: an hour before the first stop, never before 3 PM, never later than now', async () => {
+  const { earlierStart } = await import('./planEdit');
+  assert.equal(earlierStart('7:30 PM'), '18:30');
+  assert.equal(earlierStart('3:40 PM'), '15:00');
+  assert.equal(earlierStart('3:00 PM'), null);
+  // An evening that already starts before 3 PM used to move later, to 3 PM.
+  assert.equal(earlierStart('2:30 PM'), null);
+  assert.equal(earlierStart('12:30 AM'), null);
+  assert.equal(earlierStart(''), null);
+});

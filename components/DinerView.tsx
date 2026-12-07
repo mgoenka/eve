@@ -57,11 +57,11 @@ import { getPicture, pictureKey, putPicture } from '../services/stopPictures';
 import { isEcho } from '../lib/evePrompts';
 import { eveningIcs } from '../lib/ics';
 import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
-import { MIN_STOPS, removeStop } from '../lib/planEdit';
+import { MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, startMinutes } from '../lib/planEdit';
 import { StopCard } from './StopCard';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, ExternalLinkIcon, IconButton, MoreApps, PRIVACY_URL, ReportContentButton, SparklesIcon, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
+import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, PRIVACY_URL, ReportContentButton, SparklesIcon, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
 import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
@@ -1238,7 +1238,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   }, []);
 
   // Keep the current evening in "Recent evenings" (text only, this device).
-  const stopsSig = stops.map((st) => st.name).join('|');
+  // Names and times: an evening moved to another time (same places) is saved again too, and so is a new date.
+  const stopsSig = stops.map((st) => `${st.name}@${st.approxArrival}`).join('|');
   useEffect(() => {
     if (phase !== 'ready' || stops.length === 0 || !planTitle) return;
     if (!eveningIdRef.current) eveningIdRef.current = String(Date.now());
@@ -1264,7 +1265,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     }, 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, planTitle, stopsSig, story]);
+  }, [phase, planTitle, stopsSig, story, whenISO]);
 
   // Pictures painted before a reload come back from this device; a missing one waits for "Show picture".
   useEffect(() => {
@@ -1936,6 +1937,68 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     },
     [refining, phase, stops, story, narrationAudio, narrationText_, narrationKey, eveOutroText, planTitle, vibe, city, party, loadStory, toast]
   );
+  // Another day or start time for this evening, free and offline (no AI): the same stops, every one moved by the same
+  // amount. Her story stays (it names no times); a recorded narration reads the old times out, so it goes. Undo.
+  const [whenSheetOpen, setWhenSheetOpen] = useState(false);
+  const [draftWhen, setDraftWhen] = useState('');
+  const [draftStart, setDraftStart] = useState('');
+  const planStart = useCallback(() => {
+    const first = startMinutes(stops[0]?.approxArrival || '');
+    return first !== null ? hhmm(first) : startTime || '19:30';
+  }, [stops, startTime]);
+  const openWhenSheet = useCallback(() => {
+    // An evening that's over opens on today: the way to do it again.
+    setDraftWhen(isDayISO(whenISO) && whenISO >= todayISO() ? whenISO : todayISO());
+    setDraftStart(planStart());
+    setWhenSheetOpen(true);
+  }, [whenISO, planStart]);
+  const moveEvening = useCallback(
+    (nextWhen: string, nextStart: string, how: 'sheet' | 'earlier') => {
+      if (refining || phase !== 'ready' || !stops.length) return;
+      const day = isDayISO(nextWhen) ? nextWhen : isDayISO(whenISO) ? whenISO : todayISO();
+      const next = retimeEvening(stops, nextStart);
+      const dayChanged = day !== whenISO;
+      if (next === stops && !dayChanged) return;
+      const before = { stops, whenISO, startTime, narrationAudio, narrationText: narrationText_, narrationKey };
+      if (next !== stops) {
+        walkingCancelRef.current = true;
+        setWalkingIdx(-1);
+        setStops(next);
+        setNarrationAudio(null);
+        setNarrationText('');
+        setNarrationKey('');
+        setPlaying(false);
+        try {
+          audioRef.current?.pause();
+        } catch {}
+      }
+      setWhenISO(day);
+      if (startMinutes(nextStart) !== null) setStartTime(nextStart);
+      trackPulse('use', how === 'earlier' ? 'earlier' : 'move-evening');
+      const at = next[0]?.approxArrival || '';
+      toast.info(
+        how === 'earlier' ? `An hour earlier: the first stop is at ${at}. Same places.` : `Moved to ${formatDate(day).replace(/^Tonight$/, 'tonight').replace(/^Tomorrow$/, 'tomorrow')} at ${at}. Same places.`,
+        {
+          id: 'eve-move-evening',
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              setStops((cur) => (cur.length === before.stops.length && cur.every((st, i) => st.name === before.stops[i]!.name) ? cur.map((st, i) => ({ ...st, approxArrival: before.stops[i]!.approxArrival, walkMinutesFromPrev: before.stops[i]!.walkMinutesFromPrev })) : cur));
+              setWhenISO(before.whenISO);
+              setStartTime(before.startTime);
+              if (before.narrationAudio) {
+                setNarrationAudio(before.narrationAudio);
+                setNarrationText(before.narrationText);
+                setNarrationKey(before.narrationKey);
+              }
+            },
+          },
+        },
+      );
+    },
+    [refining, phase, stops, whenISO, startTime, narrationAudio, narrationText_, narrationKey, toast]
+  );
+
   // A picture being painted lands by its card's place, so stops stay put until it has.
   const canRemoveStops = phase === 'ready' && !refining && stops.length > MIN_STOPS && !stops.some((st) => st.status === 'generating');
 
@@ -2800,7 +2863,22 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             {planTitle || '…'}
           </h2>
           <p className="mt-2 text-eve-cream/55 text-sm italic font-serif">
-            {city} · {formatDate(whenISO)}
+            {city} ·{' '}
+            {phase === 'ready' && stops.length > 0 ? (
+              <button
+                type="button"
+                onClick={openWhenSheet}
+                disabled={refining}
+                aria-label={`${formatDate(whenISO)}, first stop at ${stops[0]!.approxArrival}. Change the day or start time`}
+                title="Change the day or start time"
+                className="hit-44 relative inline-flex items-center gap-1 italic underline decoration-dotted decoration-eve-gold/40 underline-offset-4 hover:text-eve-cream transition-colors disabled:opacity-60"
+              >
+                {formatDate(whenISO)}
+                <ClockIcon size={11} className="text-eve-gold" />
+              </button>
+            ) : (
+              formatDate(whenISO)
+            )}
           </p>
           {now && (
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
@@ -3117,15 +3195,15 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   // A tweak adjusts this evening (same stops, order, area and vibe). The form keeps the ask,
                   // so a later "Plan my evening" plans with it too.
                   if (chip.label === 'Earlier') {
-                    // An hour earlier than this evening starts now (never before 3 PM); the form follows.
-                    const [hh, mm] = (startTime || '19:30').split(':').map((n) => parseInt(n, 10) || 0);
-                    const mins = Math.max(15 * 60, hh * 60 + mm - 60);
-                    const next = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
-                    setStartTime(next);
-                    void refineEvening(
-                      `Move the whole evening earlier: Stop 1 at ${clockLabel(next)}, and every later stop earlier by the same amount. Keep every venue.`,
-                      { adjust: true, shown: chip.label, startTime: next },
-                    );
+                    // An hour earlier, the same places: no AI, so it is free and works offline (it used to ask Eve,
+                    // who could swap a venue). Never before 3 PM, and an evening that starts earlier stays put.
+                    const first = startMinutes(stops[0]?.approxArrival || '') !== null ? stops[0]!.approxArrival : clockLabel(startTime || '19:30');
+                    const next = earlierStart(first);
+                    if (!next) {
+                      toast.info(`This evening already starts at ${first}. Change the start time with the clock next to the date.`, { id: 'eve-move-evening' });
+                      return;
+                    }
+                    moveEvening(whenISO, next, 'earlier');
                     return;
                   }
                   if (chip.label === 'Vegan only') {
@@ -3240,6 +3318,59 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       <AppFooter>
         <p className="text-xs text-white/55 italic font-serif">Eve · Yours, quietly</p>
       </AppFooter>
+      <Modal
+        open={whenSheetOpen}
+        onClose={() => setWhenSheetOpen(false)}
+        title="Day and start time"
+        description="The same stops on another day or at another time: every stop moves with the start. Free, and it works offline."
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setWhenSheetOpen(false)}
+              className="h-11 px-4 rounded-xl border border-white/10 text-sm text-eve-cream/80 hover:bg-white/[0.06] transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!isDayISO(draftWhen) || draftWhen < todayISO() || startMinutes(draftStart) === null}
+              onClick={() => {
+                setWhenSheetOpen(false);
+                moveEvening(draftWhen, draftStart, 'sheet');
+              }}
+              className="inline-flex items-center gap-1.5 h-11 px-5 rounded-xl bg-eve-gold text-eve-ink hover:bg-yellow-300 text-sm font-bold transition-colors disabled:opacity-50"
+            >
+              <CheckIcon size={15} />
+              Move evening
+            </button>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-1 gap-4">
+          <label className="block">
+            <span className="block text-[12px] tracking-wide text-eve-gold/80 mb-2 font-medium">Date</span>
+            <input
+              type="date"
+              value={draftWhen}
+              min={todayISO()}
+              onChange={(e) => setDraftWhen(e.target.value)}
+              className="w-full px-4 py-3 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base text-eve-cream"
+            />
+            {isDayISO(draftWhen) && <span className="mt-1 block text-[11px] text-eve-cream/55 italic font-serif">{formatDate(draftWhen)}</span>}
+          </label>
+          <label className="block">
+            <span className="block text-[12px] tracking-wide text-eve-gold/80 mb-2 font-medium">First stop at</span>
+            <input
+              type="time"
+              value={draftStart}
+              onChange={(e) => setDraftStart(e.target.value)}
+              className="w-full px-4 py-3 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base text-eve-cream"
+            />
+          </label>
+        </div>
+      </Modal>
       <BackupModal open={backupEntry.open} onClose={backupEntry.close} backup={backup} what="Your recent evenings and restaurant profile" noun="evenings" {...(backupEntry.initialCode ? { initialCode: backupEntry.initialCode } : {})} />
     </div>
   );

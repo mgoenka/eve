@@ -38,6 +38,7 @@ import { guardedCall, isAiBusy, sendAiBusy } from './server/ai-guard.ts';
 import { aiFixturesActive, aiTestModeMiddleware } from './server/ai-guard.ts';
 import { normalizeArrivals } from './server/planTimes.ts';
 import { ttsFixture } from './server/ai-fixtures.ts';
+import { sharedEveningPreview } from './server/sharePreview.ts';
 import { keepPlanShape, refineAnchor, refinePrompt } from './server/refine.ts';
 import fs from 'fs';
 import { withPreview, isAssetMiss, queryString, escapeHtml, assetLinks } from './server/seo/index.ts';
@@ -2250,22 +2251,6 @@ function indexHtml(): string | null {
 
 function withCanonical(html: string, url: string): string {
   return html.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/i, () => `<link rel="canonical" href="${escapeHtml(url)}" />`);
-}
-
-/** A shared evening (?e=, base64url JSON with a city and stops) as preview text, or null when it doesn't parse. */
-function sharedEveningPreview(raw: string): { title: string; description: string } | null {
-  if (!raw || raw.length > 12_000) return null;
-  try {
-    const e = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    const cityName = typeof e?.city === 'string' ? e.city.split(',')[0].trim() : '';
-    const stops: string[] = Array.isArray(e?.stops)
-      ? e.stops.map((s: any) => (typeof s?.name === 'string' ? s.name.trim() : '')).filter(Boolean).slice(0, 6)
-      : [];
-    if (!cityName || !stops.length) return null;
-    return { title: `An evening in ${cityName}`, description: `${stops.join(' · ')}. Planned by Eve.` };
-  } catch {
-    return null;
-  }
 }
 
 /** index.html with this page's own title, description and canonical (city pages, restaurants, shared evenings). */
