@@ -22,7 +22,7 @@ export interface MoreAppsProps {
  */
 export function MoreApps({ title = "More from Mohit's Creations", count = 3, kind, className }: MoreAppsProps) {
   const native = isNativeApp();
-  const apps = siblingApps({ count, kind, native });
+  const apps = siblingApps({ count, native, ...(kind ? { kind } : {}) });
   if (!apps.length) return null;
   return (
     <nav aria-label={title} className={cx('mx-auto w-full max-w-md', className)}>

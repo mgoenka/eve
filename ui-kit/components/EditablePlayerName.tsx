@@ -88,7 +88,8 @@ export function EditablePlayerName({
     <>
       <button
         type="button"
-        className={cx('cursor-pointer text-left underline-offset-4 decoration-dotted hover:underline focus-visible:underline', className)}
+        // The hit area grows past the name (≥ 44 px tall on a one-line name) while the name looks the same.
+        className={cx("relative cursor-pointer text-left underline-offset-4 decoration-dotted hover:underline focus-visible:underline before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']", className)}
         aria-label={`${name}: tap to rename${colors.length ? ' or change colour' : ''}`}
         title={`Rename${colors.length ? ' or recolour' : ''}`}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}

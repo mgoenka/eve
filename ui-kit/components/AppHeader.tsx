@@ -212,17 +212,19 @@ export function AppHeader({
     ) : null);
   const hasLeft = leftNode !== null && leftNode !== undefined && leftNode !== false;
 
+  // The whole title as a tooltip, for when a crowded header cuts it with an ellipsis (string titles only).
+  const fullTitle = typeof title === 'string' ? title : undefined;
   const titleInner = confirmBack ? (
     <span className="animate-pulse whitespace-nowrap text-sm font-semibold text-red-400 md:text-base">{confirmText}</span>
   ) : (
     <>
       {short != null && short !== title ? (
         <>
-          <span className="min-w-0 truncate whitespace-nowrap text-sm font-medium text-mg-muted sm:hidden">{short}</span>
-          <span className="min-w-0 truncate whitespace-nowrap text-sm font-medium text-mg-muted max-sm:hidden md:text-base in-[.mg-tv]:text-lg">{title}</span>
+          <span title={fullTitle} className="min-w-0 truncate whitespace-nowrap text-sm font-medium text-mg-muted sm:hidden">{short}</span>
+          <span title={fullTitle} className="min-w-0 truncate whitespace-nowrap text-sm font-medium text-mg-muted max-sm:hidden md:text-base in-[.mg-tv]:text-lg">{title}</span>
         </>
       ) : (
-        <span className="min-w-0 truncate whitespace-nowrap text-sm font-medium text-mg-muted md:text-base in-[.mg-tv]:text-lg">{title}</span>
+        <span title={fullTitle} className="min-w-0 truncate whitespace-nowrap text-sm font-medium text-mg-muted md:text-base in-[.mg-tv]:text-lg">{title}</span>
       )}
       {iconNode}
     </>
@@ -251,7 +253,8 @@ export function AppHeader({
   return (
     <header
       className={cx(
-        'relative z-[110] grid w-full items-center gap-2 border-b border-mg-border-subtle bg-mg-bg/95 px-3 py-2 backdrop-blur-sm md:px-4 md:py-2.5',
+        // Under 380 px (small phones) a little less padding and gap, so the title keeps more room beside the buttons.
+        'relative z-[110] grid w-full items-center gap-2 border-b border-mg-border-subtle bg-mg-bg/95 px-3 py-2 backdrop-blur-sm max-[380px]:gap-1.5 max-[380px]:px-2 md:px-4 md:py-2.5',
         hasLeft ? 'grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[1fr_auto_1fr]' : 'grid-cols-[minmax(0,1fr)_auto]',
         sticky && 'sticky top-0',
         className,
@@ -264,7 +267,9 @@ export function AppHeader({
           type="button"
           onClick={onTitleClick}
           aria-label={titleLabel ?? (confirmBack ? 'Confirm go back' : typeof title === 'string' ? title : undefined)}
-          className={cx(titleBox, 'rounded transition-opacity hover:opacity-80')}
+          // The gold ring spelled out (the base :focus-visible rule gives the same): a keyboard or TV remote walk
+          // must see the title button even when an app's CSS resets outlines.
+          className={cx(titleBox, 'rounded transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mg-gold')}
         >
           {titleInner}
         </button>

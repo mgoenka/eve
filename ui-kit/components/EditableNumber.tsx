@@ -88,6 +88,8 @@ export function EditableNumber({
       className={cx(
         'bg-transparent text-center tabular-nums outline-none rounded-md cursor-text border border-transparent',
         'hover:border-mg-border focus:border-mg-gold/60 focus:bg-mg-surface',
+        // A 44 px target on touch screens (an input can't take a ::before hit area); mouse and TV keep their size.
+        'pointer-coarse:min-h-11 pointer-coarse:min-w-11',
         disabled && 'cursor-default opacity-60',
         className,
       )}

@@ -90,7 +90,7 @@ export function createLazySocket<S>(
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
   const managerReconnect = new Set<Listener>();
 
-  const run = (op: Op, key?: Pending['key']) => { if (real) op(real); else pending.push({ op, key }); };
+  const run = (op: Op, key?: Pending['key']) => { if (real) op(real); else pending.push(key ? { op, key } : { op }); };
   /**
    * Before loading, `off(ev, fn)` just drops the matching queued `on`, so effect re-runs don't pile up;
    * `off(ev)` drops every queued `on` for that event and `off()` every queued `on`.

@@ -48,7 +48,7 @@ export function capFirst(text: string): string {
  */
 export function capTyped(next: string, memo: { capped?: string }): string {
   const was = memo.capped;
-  memo.capped = undefined;
+  delete memo.capped;
   if (was !== undefined && next.length > was.length && next.startsWith(was)) {
     const added = next.slice(was.length);
     const m = /^(\s*)(\p{Lu})$/u.exec(was);

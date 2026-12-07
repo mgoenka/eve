@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION bce9d3c 2026-12-07T01:40:25Z
+// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION bdd8032 2026-12-07T10:46:17Z
 /**
  * Backup / sync server: a private-key record store (Firestore, or memory for local runs and tests) and an Express
  * router with rate limits, size caps and one-use link codes. The client is ui-kit/utils/backup.ts; the wire format
@@ -39,6 +39,11 @@ export interface BackupStore {
    * showed the code take it down once the other device linked.
    */
   linkWaiting?(key: string, code: string): Promise<boolean>;
+  /**
+   * Take a code down before its 10 minutes are up (Unlink, a new code, a key move): only a code made with this key,
+   * so nobody else can cancel it. true when a waiting code was removed.
+   */
+  cancelLink?(key: string, code: string): Promise<boolean>;
   /** Delete every record of a space (account deletion). Returns how many were deleted. */
   erase(spaceId: string): Promise<number>;
   /**
@@ -189,6 +194,12 @@ export function createMemoryStore(): BackupStore {
       const hit = links.get(code);
       return !!hit && hit.key === key && hit.expiresAt > Date.now();
     },
+    async cancelLink(key, code) {
+      const hit = links.get(code);
+      if (!hit || hit.key !== key) return false;
+      links.delete(code);
+      return hit.expiresAt > Date.now();
+    },
   };
 }
 
@@ -320,6 +331,16 @@ export function createFirestoreStore(names: StoreNames, projectId?: string): Bac
       const fs = await db();
       const snap = await fs.collection(names.links).doc(codeIdOf(names, code)).get();
       return snap.exists && snap.get("key") === key && (snap.get("expiresAt") as number) > Date.now();
+    },
+    async cancelLink(key, code) {
+      const fs = await db();
+      const ref = fs.collection(names.links).doc(codeIdOf(names, code));
+      return fs.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists || snap.get("key") !== key) return false;
+        tx.delete(ref);
+        return (snap.get("expiresAt") as number) > Date.now();
+      });
     },
   };
 }
@@ -614,6 +635,26 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
       res.json({ waiting: await store.linkWaiting(key, code) });
     } catch (err) {
       unavailable(res, "link status", err);
+    }
+  });
+
+  // Unlink / a new code / a key move takes the device's earlier codes down at once: an unused code hands out the
+  // key it was made with (the raw key, which decrypts an encrypted space) until it expires. Own key only.
+  r.post("/link/cancel", limit(syncPerMinute), async (req, res) => {
+    const key = keyOf(req);
+    const code = normalizeLinkCode(String(req.body?.code ?? ""));
+    if (!key || !code) {
+      res.status(400).json({ error: "invalid" });
+      return;
+    }
+    if (!store.cancelLink) {
+      res.status(404).json({ error: "not_supported" });
+      return;
+    }
+    try {
+      res.json({ cancelled: await store.cancelLink(key, code) });
+    } catch (err) {
+      unavailable(res, "link cancel", err);
     }
   });
 

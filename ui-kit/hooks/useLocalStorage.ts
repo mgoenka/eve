@@ -65,17 +65,22 @@ export function useLocalStorage<T>(
     return () => window.removeEventListener('storage', onStorage);
   }, [fullKey, read]);
 
+  // The newest value, also between a set() and the render it causes (two sets in one handler chain correctly).
+  // Kept here, not in an effect, so a set() in a promise started in the same handler reads the newest one.
+  const latest = useRef(value);
+  latest.current = value;
   const set = useCallback(
     (next: T | ((prev: T) => T)) => {
-      setValue((prev) => {
-        const resolved = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
-        try {
-          safeSet(fullKey, JSON.stringify(resolved));
-        } catch {
-          /* unserialisable — keep in memory only */
-        }
-        return resolved;
-      });
+      // Saved now, not inside a state updater: React drops queued updaters when the component unmounts in the same
+      // tick (set, then navigate away), and that write was lost with it.
+      const resolved = typeof next === 'function' ? (next as (p: T) => T)(latest.current) : next;
+      latest.current = resolved;
+      try {
+        safeSet(fullKey, JSON.stringify(resolved));
+      } catch {
+        /* unserialisable — keep in memory only */
+      }
+      setValue(resolved);
     },
     [fullKey],
   );

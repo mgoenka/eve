@@ -4,7 +4,7 @@
 // components
 export { AppHeader } from './components/AppHeader';
 export type { AppHeaderProps, HeaderMenuItem } from './components/AppHeader';
-export { AppFooter, lastUpdatedText } from './components/AppFooter';
+export { AppFooter, footerLinkClass, lastUpdatedText } from './components/AppFooter';
 export { pageBuiltAt } from './utils/builtAt';
 export type { AppFooterProps } from './components/AppFooter';
 export { StatusChip, RoomChip, JoinNetworkHint } from './components/StatusChip';
@@ -60,6 +60,17 @@ export { OpenRooms } from './components/OpenRooms';
 export type { OpenRoomsProps } from './components/OpenRooms';
 export { watchOpenRooms, mergeOpenRooms, openRoomsUrl, OPEN_ROOM_TAGS, type OpenRoomRow, type OpenRoomSource, type WatchOpenRoomsOptions } from './utils/openRooms';
 export { rememberRoom, recentRooms, forgetRoom, RECENT_ROOMS_MAX, RECENT_ROOMS_TTL_MS, type RecentRoom } from './utils/recentRooms';
+// Party games: "Invite a friend" from a phone in a room, and the room's "Won 2 of 3 in this room" tally.
+export { InviteFriendButton } from './components/InviteFriendButton';
+export type { InviteFriendButtonProps } from './components/InviteFriendButton';
+export { NO_ROOM_WINS, addRoomGame, addRoomWinners, roomRenamedWins, renameRoomWins, roomWinsOf, roomWinsNote, roomWinsForPhones, readRoomWins, type RoomWins } from './utils/roomWins';
+// Opt-in game features (docs/kit-features-r5.md): one-tap result share, stats and streaks per player, colour-blind
+// friendly player colours (and "Bigger text" in SettingsSheet show.largeText / show.colorBlind).
+export { ShareResultButton } from './components/ShareResultButton';
+export type { ShareResultButtonProps } from './components/ShareResultButton';
+export { resultShareText, shareResultCard, type ResultShareTextOptions } from './utils/resultShare';
+export { recordGameResult, playerStats, allPlayerStats, renamePlayerStats, resetPlayerStats, playerStatsNote, PLAYER_STATS_MAX, type PlayerStats, type GameResultPlayer } from './utils/playerStats';
+export { COLOR_BLIND_SAFE, PLAYER_MARKS, playerMark, playerPalette, shownPlayerColor, colorBlindOn, type SafeColor } from './utils/playerColors';
 export { NotifyTurnPrompt } from './components/NotifyTurnPrompt';
 export type { NotifyTurnPromptProps } from './components/NotifyTurnPrompt';
 export { LazyQRCode } from './components/LazyQRCode';
@@ -86,7 +97,7 @@ export type { SearchSuggestionsProps } from './components/SearchSuggestions';
 export type { ResultsCardProps } from './components/ResultsCard';
 export { SCORER_FEED_URL, reportToScorer } from './utils/scorerFeed';
 export { trackPulse, trackGamePulse, gameFingerprint } from './utils/pulse';
-export { scoreCardAccent, showsPlayFooter } from './utils/scoreCard';
+export { scoreCardAccent, scoreCardRowBoxes, showsPlayFooter } from './utils/scoreCard';
 export { phoneTitle } from './utils/headerTitle';
 export type { QRCodeProps } from './components/QRCode';
 // Static QRCode (pulls the encoder into the importing chunk): import { QRCode } from './ui-kit/components/QRCode'
@@ -165,7 +176,7 @@ export {
   NOTIFICATION_EVENT,
 } from './utils/nativeShell';
 export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, NativePermission, NativeDailyReminder, NotificationOpenDetail } from './utils/nativeShell';
-export { parseJoinCode, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT } from './utils/joinCode';
+export { parseJoinCode, roomJoinUrl, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
 export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, findByName, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
 export { useBackButton, handleBack as backButtonPress, topLayer } from './hooks/useBackButton';

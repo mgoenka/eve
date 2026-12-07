@@ -143,45 +143,11 @@ function drawQr(ctx: CanvasRenderingContext2D, value: string, x: number, y: numb
   }
 }
 
-/**
- * Draws one frame. t is seconds into the animation (the reveal takes ~3 s); pass Infinity for the final still.
- */
-export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData, format: ScoreCardFormat = 'post', t = Infinity) {
+/** The card's layout (shared by the drawing and by scoreCardRowBoxes, so tap targets sit exactly on the rows). */
+function measureScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData, format: ScoreCardFormat) {
   const { w: W, h: H } = SCORE_CARD_SIZES[format];
-  const accent = scoreCardAccent(data);
   const story = format === 'story';
   const pad = 72;
-
-  // background
-  ctx.save();
-  ctx.fillStyle = '#0a0a0b';
-  ctx.fillRect(0, 0, W, H);
-  const g1 = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * 0.95);
-  g1.addColorStop(0, hexA(accent, 0.22));
-  g1.addColorStop(1, hexA(accent, 0));
-  ctx.fillStyle = g1;
-  ctx.fillRect(0, 0, W, H);
-  const g2 = ctx.createRadialGradient(W, H, 0, W, H, W * 0.8);
-  g2.addColorStop(0, hexA(accent, 0.1));
-  g2.addColorStop(1, hexA(accent, 0));
-  ctx.fillStyle = g2;
-  ctx.fillRect(0, 0, W, H);
-  // confetti dots (deterministic)
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 46; i++) {
-    const cx = rnd() * W;
-    const cy = rnd() * H * 0.3 + (t === Infinity ? 0 : (1 - easeOut(t / 2.5)) * -120);
-    ctx.globalAlpha = 0.12 + rnd() * 0.22;
-    ctx.fillStyle = [accent, '#ffffff', '#f43f5e', '#0ea5e9', '#10b981'][i % 5]!;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 3 + rnd() * 6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  ctx.restore();
-
-  // ---- measure, so the content block can be centred above the footer
   const medalR = story ? 92 : 76;
   ctx.font = `bold ${story ? 80 : 70}px ${DISPLAY}`;
   const hsMeasured = fitText(ctx, data.headline, W - pad * 2, story ? 80 : 70, DISPLAY);
@@ -221,7 +187,65 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
   if (moreN <= 0) moreH = 0;
   const blockH = headerH + (rowsN ? rowsN * (rowH + rowGap) - rowGap : 0) + moreH + statsH;
   const slack = H - footerH - 30 - top0 - blockH;
-  let y = top0 + (slack > 0 ? Math.round(slack * (story ? 0.45 : 0.5)) : 0);
+  const y0 = top0 + (slack > 0 ? Math.round(slack * (story ? 0.45 : 0.5)) : 0);
+  return { medalR, headerH, allRows, footerH, statList, statRows, statHasWho, statTileH, statsH, rowGap, rowsN, moreH, moreN, rowH, y0 };
+}
+
+/**
+ * Where each drawn leaderboard row sits on the finished card, in canvas pixels (rows folded into "+ N more" have
+ * none): ResultsCard lays a button over each one so the host can tap a name to edit it, like everywhere else.
+ */
+export function scoreCardRowBoxes(ctx: CanvasRenderingContext2D, data: ScoreCardData, format: ScoreCardFormat = 'post'): { x: number; y: number; w: number; h: number }[] {
+  const { w: W } = SCORE_CARD_SIZES[format];
+  const pad = 72;
+  ctx.save();
+  const m = measureScoreCard(ctx, data, format);
+  ctx.restore();
+  const top = m.y0 + m.headerH;
+  return Array.from({ length: m.rowsN }, (_, i) => ({ x: pad, y: top + i * (m.rowH + m.rowGap), w: W - pad * 2, h: m.rowH }));
+}
+
+/**
+ * Draws one frame. t is seconds into the animation (the reveal takes ~3 s); pass Infinity for the final still.
+ */
+export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData, format: ScoreCardFormat = 'post', t = Infinity) {
+  const { w: W, h: H } = SCORE_CARD_SIZES[format];
+  const accent = scoreCardAccent(data);
+  const story = format === 'story';
+  const pad = 72;
+
+  // background
+  ctx.save();
+  ctx.fillStyle = '#0a0a0b';
+  ctx.fillRect(0, 0, W, H);
+  const g1 = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * 0.95);
+  g1.addColorStop(0, hexA(accent, 0.22));
+  g1.addColorStop(1, hexA(accent, 0));
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, W, H);
+  const g2 = ctx.createRadialGradient(W, H, 0, W, H, W * 0.8);
+  g2.addColorStop(0, hexA(accent, 0.1));
+  g2.addColorStop(1, hexA(accent, 0));
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, W, H);
+  // confetti dots (deterministic)
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 46; i++) {
+    const cx = rnd() * W;
+    const cy = rnd() * H * 0.3 + (t === Infinity ? 0 : (1 - easeOut(t / 2.5)) * -120);
+    ctx.globalAlpha = 0.12 + rnd() * 0.22;
+    ctx.fillStyle = [accent, '#ffffff', '#f43f5e', '#0ea5e9', '#10b981'][i % 5]!;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3 + rnd() * 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // ---- measure, so the content block can be centred above the footer
+  const { medalR, allRows, footerH, statList, statRows, statTileH, rowGap, rowsN, moreH, moreN, rowH, y0 } = measureScoreCard(ctx, data, format);
+  let y = y0;
 
   // app name
   ctx.textAlign = 'center';

@@ -12,6 +12,11 @@ export interface AppFooterProps {
   links?: Array<{ label: string; href: string }>;
   /** Extra content above the links (e.g. a short credit line). */
   children?: ReactNode;
+  /**
+   * Controls in the bar after the links, e.g. a Sign out button (Reminders). Give buttons `footerLinkClass` to look
+   * like the links (same size, colour and 44 px hit area).
+   */
+  actions?: ReactNode;
   className?: string;
 }
 
@@ -35,8 +40,12 @@ export function lastUpdatedText(d: Date = pageBuiltAt()): string {
   return `Last Updated: ${d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}`;
 }
 
-// Small text like the rest of the bar; an invisible hit area makes each link a 44 px target without changing the look.
-const link = "relative text-mg-muted transition-colors hover:text-mg-text before:absolute before:-inset-x-1.5 before:-inset-y-4 before:content-['']";
+// Small text like the rest of the bar; an invisible hit area makes each link a 44 px target without changing the look
+// (10 px text is ~15 px tall + 2 × 16; "Terms" is ~25 px wide + 2 × 10, so even the shortest link reaches 44 × 44).
+/** The footer links' look, for an `actions` button that should match them. */
+export const footerLinkClass =
+  "relative text-mg-muted transition-colors hover:text-mg-text before:absolute before:-inset-x-2.5 before:-inset-y-4 before:content-['']";
+const link = footerLinkClass;
 
 /**
  * The footer every app and game shows (Mohit 2026-12-02: "the footer should look the same across all the websites"):
@@ -44,7 +53,7 @@ const link = "relative text-mg-muted transition-colors hover:text-mg-text before
  * centred on phones, three columns from sm up. buildInfo replaces the Last Updated text (hidden inside the Android
  * app, as store builds don't show web build info); children go above the bar (an app's own sign-off line).
  */
-export function AppFooter({ buildInfo, links = [], children, className }: AppFooterProps) {
+export function AppFooter({ buildInfo, links = [], children, actions, className }: AppFooterProps) {
   const all = [{ label: 'Privacy Policy', href: PRIVACY_URL }, { label: 'Terms', href: TERMS_URL }, ...links];
   const info = buildInfo ?? lastUpdatedText();
   return (
@@ -53,7 +62,8 @@ export function AppFooter({ buildInfo, links = [], children, className }: AppFoo
       <div className="flex flex-col items-center gap-1 text-center text-[10px] text-mg-muted sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-2 sm:text-left">
         <span className="sm:justify-self-start">{info && !isNativeApp() ? info : null}</span>
         <span className="sm:justify-self-center">&copy; {new Date().getFullYear()} {COPYRIGHT}</span>
-        <nav aria-label="Legal" className="flex items-center gap-2 sm:justify-self-end">
+        <div className="flex items-center gap-2 sm:justify-self-end">
+        <nav aria-label="Legal" className="flex items-center gap-2">
           {all.map((l, i) => (
             <span key={l.href} className="flex items-center gap-2">
               {i > 0 ? <span aria-hidden="true">·</span> : null}
@@ -63,6 +73,13 @@ export function AppFooter({ buildInfo, links = [], children, className }: AppFoo
             </span>
           ))}
         </nav>
+        {actions ? (
+          <span className="flex items-center gap-2">
+            <span aria-hidden="true">·</span>
+            {actions}
+          </span>
+        ) : null}
+        </div>
       </div>
     </footer>
   );

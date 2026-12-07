@@ -1,5 +1,5 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { Modal } from './Modal';
@@ -7,11 +7,17 @@ import { Modal } from './Modal';
 export interface ConfirmDialogProps {
   open: boolean;
   title: ReactNode;
-  /** Body text. */
+  /** The dialog's accessible name when `title` isn't plain text (an icon, a styled name). Default: the title. */
+  ariaLabel?: string;
+  /** Body text (also the dialog's accessible description). */
   message?: ReactNode;
   children?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** The confirm button's accessible name when its label alone is unclear ("Delete" → "Delete Asha's scores"). */
+  confirmAriaLabel?: string;
+  /** Keep the confirm button off until the dialog's own fields are ready (a typed password, a ticked box). */
+  confirmDisabled?: boolean;
   /** danger = rose confirm button (deleting, leaving a game). */
   tone?: 'default' | 'danger';
   /** May return a promise: the button shows a spinner until it settles. */
@@ -20,14 +26,15 @@ export interface ConfirmDialogProps {
 }
 
 /** Yes/No dialog. Esc/backdrop = cancel. Focus starts on Cancel for danger, on Confirm otherwise. */
-export function ConfirmDialog({ open, title, message, children, confirmLabel = 'Confirm', cancelLabel = 'Cancel', tone = 'default', onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, ariaLabel, message, children, confirmLabel = 'Confirm', cancelLabel = 'Cancel', confirmAriaLabel, confirmDisabled = false, tone = 'default', onConfirm, onCancel }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
+  const messageId = useId() + '-message';
   // Two taps before the re-render (or Enter + a tap) would run onConfirm twice: delete twice, leave twice.
   const running = useRef(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const handleConfirm = async () => {
-    if (running.current) return;
+    if (running.current || confirmDisabled) return;
     running.current = true;
     try {
       setBusy(true);
@@ -42,6 +49,8 @@ export function ConfirmDialog({ open, title, message, children, confirmLabel = '
       open={open}
       onClose={() => { if (!busy) onCancel(); }}
       title={title}
+      {...(ariaLabel ? { ariaLabel } : {})}
+      {...(message ? { describedBy: messageId } : {})}
       size="sm"
       mobile="center"
       role="alertdialog"
@@ -51,11 +60,11 @@ export function ConfirmDialog({ open, title, message, children, confirmLabel = '
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button ref={cancelRef} variant="secondary" onClick={onCancel} disabled={busy}>{cancelLabel}</Button>
-          <Button ref={confirmRef} variant={tone === 'danger' ? 'danger' : 'primary'} onClick={() => { void handleConfirm(); }} loading={busy}>{confirmLabel}</Button>
+          <Button ref={confirmRef} variant={tone === 'danger' ? 'danger' : 'primary'} onClick={() => { void handleConfirm(); }} loading={busy} disabled={confirmDisabled} {...(confirmAriaLabel ? { 'aria-label': confirmAriaLabel } : {})}>{confirmLabel}</Button>
         </div>
       }
     >
-      {message ? <p className="text-sm leading-relaxed text-mg-text-2">{message}</p> : null}
+      {message ? <p id={messageId} className="text-sm leading-relaxed text-mg-text-2">{message}</p> : null}
       {children}
     </Modal>
   );
@@ -63,9 +72,12 @@ export function ConfirmDialog({ open, title, message, children, confirmLabel = '
 
 export interface ConfirmOptions {
   title: ReactNode;
+  /** Accessible name when `title` isn't plain text. */
+  ariaLabel?: string;
   message?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  confirmAriaLabel?: string;
   tone?: 'default' | 'danger';
 }
 
@@ -90,6 +102,8 @@ export function useConfirm(): { confirm: (o: ConfirmOptions) => Promise<boolean>
     <ConfirmDialog
       open
       title={opts.title}
+      {...(opts.ariaLabel ? { ariaLabel: opts.ariaLabel } : {})}
+      {...(opts.confirmAriaLabel ? { confirmAriaLabel: opts.confirmAriaLabel } : {})}
       message={opts.message}
       confirmLabel={opts.confirmLabel ?? 'Confirm'}
       cancelLabel={opts.cancelLabel ?? 'Cancel'}

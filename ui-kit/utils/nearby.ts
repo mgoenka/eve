@@ -83,6 +83,63 @@ function makeLink(send: (d: string) => void, close: () => void): Link & { delive
   };
 }
 
+/**
+ * The Android shell drops a message over 512 KB of UTF-8 (MGNearby MAX_MESSAGE, error `too_large`), so a big room
+ * state never reached the phones. The native links send such a message in parts of at most NEARBY_PART_CHARS
+ * characters (≤ 360 KB of UTF-8) and join them again on the other side. A part starts with a NUL, so an older page
+ * that doesn't know parts drops it like any frame that isn't JSON (no worse than the shell dropping the message).
+ */
+export const NEARBY_PART_CHARS = 120_000;
+/** Parts of one message at most (≈ 7.6 million characters). */
+export const NEARBY_MAX_PARTS = 64;
+const PART_TAG = '\u0000mgp:';
+/** Unfinished messages kept per link: an older one is dropped when a fifth starts (a part that never came). */
+const MAX_OPEN_PARTS = 4;
+
+/** `data` as the messages to send: itself when small, else its parts in order ([] when even the parts are too many). */
+export function splitNearbyMessage(data: string): string[] {
+  if (data.length <= NEARBY_PART_CHARS) return [data];
+  const pieces: string[] = [];
+  for (let at = 0; at < data.length;) {
+    let end = Math.min(data.length, at + NEARBY_PART_CHARS);
+    // Never cut between the two halves of an emoji (a surrogate pair).
+    if (end < data.length) { const c = data.charCodeAt(end - 1); if (c >= 0xd800 && c <= 0xdbff) end -= 1; }
+    pieces.push(data.slice(at, end));
+    at = end;
+  }
+  if (pieces.length > NEARBY_MAX_PARTS) {
+    console.warn(`[nearby] a ${data.length}-character message is too big to send nearby`);
+    return [];
+  }
+  const id = randomId();
+  return pieces.map((p, i) => `${PART_TAG}${id}:${i}:${pieces.length}:${p}`);
+}
+
+/** Joins parts back into whole messages, per link: whole messages pass straight through; null while a message is incomplete. */
+export function nearbyJoiner(): (data: string) => string | null {
+  const open = new Map<string, { n: number; got: number; parts: (string | undefined)[] }>();
+  return (data) => {
+    if (!data.startsWith(PART_TAG)) return data;
+    const m = /^(\w{1,24}):(\d{1,3}):(\d{1,3}):/.exec(data.slice(PART_TAG.length));
+    if (!m) return null;
+    const id = m[1]!, i = Number(m[2]), n = Number(m[3]);
+    const body = data.slice(PART_TAG.length + m[0].length);
+    if (n < 2 || n > NEARBY_MAX_PARTS || i >= n || body.length > NEARBY_PART_CHARS) return null;
+    let msg = open.get(id);
+    if (!msg) {
+      if (open.size >= MAX_OPEN_PARTS) open.delete(open.keys().next().value!);
+      msg = { n, got: 0, parts: new Array<string | undefined>(n) };
+      open.set(id, msg);
+    }
+    if (msg.n !== n || msg.parts[i] !== undefined) return null;
+    msg.parts[i] = body;
+    msg.got += 1;
+    if (msg.got < n) return null;
+    open.delete(id);
+    return msg.parts.join('');
+  };
+}
+
 const randomId = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 /** Messages on the dev channel. */
@@ -230,18 +287,22 @@ export function nativeNearbyTransport(): NearbyTransport | null {
       room = nameKey(room); // rooms match whatever the case (the shell compares names exactly)
       const mine = ++latestNativeOffer;
       const peers = new Map<string, ReturnType<typeof makeLink>>();
+      const joiners = new Map<string, (d: string) => string | null>();
       const off = onNearby((e) => {
         if (!e.endpointId) return;
         if (e.type === 'connected' && e.room === room && !peers.has(e.endpointId)) {
           const id = e.endpointId;
-          const link = makeLink((d) => { void n.send(id, d); }, () => { peers.delete(id); void n.drop(id); });
+          const link = makeLink((d) => { for (const p of splitNearbyMessage(d)) void n.send(id, p); }, () => { peers.delete(id); joiners.delete(id); void n.drop(id); });
           peers.set(id, link);
+          joiners.set(id, nearbyJoiner());
           onPeer(link);
-        } else if (e.type === 'message' && typeof e.data === 'string') peers.get(e.endpointId)?.deliver(e.data);
-        else if (e.type === 'disconnected') { peers.get(e.endpointId)?.closed(); peers.delete(e.endpointId); }
+        } else if (e.type === 'message' && typeof e.data === 'string') {
+          const whole = joiners.get(e.endpointId)?.(e.data);
+          if (whole != null) peers.get(e.endpointId)?.deliver(whole);
+        } else if (e.type === 'disconnected') { peers.get(e.endpointId)?.closed(); peers.delete(e.endpointId); joiners.delete(e.endpointId); }
       });
       await n.host({ room, aliases: cleanAliases(room, opts?.aliases) });
-      return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); if (latestNativeOffer === mine) void n.stop(); } };
+      return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); joiners.clear(); if (latestNativeOffer === mine) void n.stop(); } };
     },
     find(room, timeoutMs) {
       room = nameKey(room); // rooms match whatever the case (the shell compares names exactly)
@@ -249,6 +310,7 @@ export function nativeNearbyTransport(): NearbyTransport | null {
         let link: ReturnType<typeof makeLink> | null = null;
         let target = '';
         let settled = false;
+        const join = nearbyJoiner();
         let retry: ReturnType<typeof setTimeout> | undefined;
         const finish = (v: Link | null) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(retry); if (!v) { off(); void n.stop(); } resolve(v); };
         const timer = setTimeout(() => finish(null), timeoutMs);
@@ -266,9 +328,12 @@ export function nativeNearbyTransport(): NearbyTransport | null {
             void n.join({ endpointId: target, room }).catch(lookAgain);
           } else if (e.type === 'connected' && e.endpointId === target && !link) {
             const id = target;
-            link = makeLink((d) => { void n.send(id, d); }, () => { off(); void n.drop(id); void n.stop(); });
+            link = makeLink((d) => { for (const p of splitNearbyMessage(d)) void n.send(id, p); }, () => { off(); void n.drop(id); void n.stop(); });
             finish(link);
-          } else if (e.type === 'message' && e.endpointId === target && typeof e.data === 'string') link?.deliver(e.data);
+          } else if (e.type === 'message' && e.endpointId === target && typeof e.data === 'string') {
+            const whole = join(e.data);
+            if (whole != null) link?.deliver(whole);
+          }
           else if (e.type === 'disconnected' && e.endpointId === target) { if (link) { off(); link.closed(); } else lookAgain(); }
           // Discovery couldn't start (radios off, permission gone): no point waiting out the timeout.
           else if (e.type === 'error' && e.message === 'discover_failed' && !link) finish(null);

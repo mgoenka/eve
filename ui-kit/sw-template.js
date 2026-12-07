@@ -14,6 +14,9 @@
  *  - Same-origin GET assets: hashed /assets/* cache-first (immutable), everything else stale-while-revalidate.
  *  - NEVER cached: non-GET, cross-origin, /api, /socket.io, auth/login/oauth/session paths, requests with
  *    credentials headers, Range requests, and responses that are not plain 200 OK or say no-store/private.
+ *  - A POST share_target (another app shared into this one): the server answers it when it can; offline, the worker
+ *    answers itself with a 303 to the home screen with the shared fields in the fragment (`/#title=…&text=…&url=…`,
+ *    the manifest's own field names), which never reaches a server. Nothing is stored.
  *  - Old versioned caches are deleted on activate; the page activates a waiting worker with
  *    postMessage({ type: 'SKIP_WAITING' }) (kit's registerServiceWorker does this from the update toast).
  */
@@ -24,6 +27,8 @@ const PRECACHE = [/* __MG_PRECACHE__ */ '/', '/index.html'];
 const SHELL_URL = '/index.html';
 const NAV_TIMEOUT_MS = 800;
 const MAX_RUNTIME_ENTRIES = 300;
+// The manifest's POST share_target {action, fields} (injected at build time by vite-plugin-mg.mjs), or null.
+const SHARE_TARGET = /* __MG_SHARE_TARGET__ */ null;
 
 // Paths that must always go to the network and never be stored.
 const NEVER_CACHE = [
@@ -149,8 +154,34 @@ async function staleWhileRevalidate(event, request) {
   return response || Response.error();
 }
 
+/** Shared into the app: the server's answer when it is reachable, else the same landing made here (offline). */
+async function shareTarget(request) {
+  const copy = request.clone();
+  try {
+    return await fetch(request);
+  } catch (err) {
+    const params = new URLSearchParams();
+    try {
+      const form = await copy.formData();
+      for (const f of SHARE_TARGET.fields) {
+        const v = form.get(f);
+        if (typeof v === 'string' && v) params.set(f, v.slice(0, 4000));
+      }
+    } catch (e) {
+      // an unreadable body opens the home screen as is
+    }
+    const q = params.toString();
+    return Response.redirect(new URL(q ? '/#' + q : '/', self.location.origin).href, 303);
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
+  if (request.method === 'POST' && SHARE_TARGET) {
+    const u = new URL(request.url);
+    if (u.origin === self.location.origin && u.pathname === SHARE_TARGET.action) event.respondWith(shareTarget(request));
+    return;
+  }
   if (request.method !== 'GET') return; // non-GET: straight to network, never cached
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // cross-origin: browser default

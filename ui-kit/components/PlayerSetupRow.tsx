@@ -120,7 +120,7 @@ export function PlayerSetupRow({
             const shown = stepper.format ? stepper.format(stepper.value) : stepper.value;
             // Tap the number to type it (a custom, non-text format stays read-only).
             return typeof shown === 'string' || typeof shown === 'number' ? (
-              <EditableNumber value={stepper.value} min={stepper.min ?? -999} max={stepper.max ?? 999} label={stepper.label} onChange={stepper.onChange} disabled={disabled} format={stepper.format ? () => String(shown) : undefined} className="w-12 font-mono text-base font-semibold text-mg-text py-1" />
+              <EditableNumber value={stepper.value} min={stepper.min ?? -999} max={stepper.max ?? 999} label={stepper.label} onChange={stepper.onChange} {...(disabled !== undefined ? { disabled } : {})} {...(stepper.format ? { format: () => String(shown) } : {})} className="w-12 font-mono text-base font-semibold text-mg-text py-1" />
             ) : (
               <span className="min-w-10 text-center font-mono text-base font-semibold text-mg-text" aria-live="polite">{shown}</span>
             );

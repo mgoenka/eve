@@ -80,8 +80,34 @@ export function injectPrecache(outDir, opts = {}) {
   let sw = readFileSync(swSrc, 'utf8');
   sw = sw.replace(/\[\/\* __MG_PRECACHE__ \*\/[^\]]*\]/, JSON.stringify(urls));
   sw = sw.replace(/__MG_VERSION__/g, version);
+  sw = sw.replace(/\/\* __MG_SHARE_TARGET__ \*\/ null/, JSON.stringify(shareTargetOf(outDir, html, base)));
   writeFileSync(join(outDir, swDest), sw);
   return { version, count: urls.length };
+}
+
+/**
+ * The manifest's POST share_target (action path + form field names), for the service worker to answer offline; null
+ * when the app has none (a GET share target needs nothing: it is an ordinary navigation).
+ * @param {string} outDir @param {string} html @param {string} base
+ * @returns {{ action: string, fields: string[] } | null}
+ */
+export function shareTargetOf(outDir, html, base = '/') {
+  try {
+    const link = html.match(/<link\b[^>]*\brel=["']manifest["'][^>]*>/i);
+    const href = link && link[0].match(/href=(?:"([^"]+)"|'([^']+)')/i);
+    const rel = href ? (href[1] ?? href[2] ?? '').split(/[?#]/)[0] ?? '' : '';
+    if (!rel || /^[a-z]+:|^\/\//i.test(rel)) return null;
+    const file = join(outDir, rel.startsWith(base) ? rel.slice(base.length) : rel.replace(/^\.?\//, ''));
+    if (!existsSync(file)) return null;
+    const st = JSON.parse(readFileSync(file, 'utf8')).share_target;
+    if (!st || String(st.method || 'GET').toUpperCase() !== 'POST' || typeof st.action !== 'string') return null;
+    const action = new URL(st.action, 'https://app.invalid' + base).pathname;
+    const p = st.params && typeof st.params === 'object' ? st.params : {};
+    const fields = ['title', 'text', 'url'].map((k) => p[k]).filter((f) => typeof f === 'string' && /^[\w-]{1,40}$/.test(f));
+    return fields.length ? { action, fields } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** @param {string} html @param {string} re */

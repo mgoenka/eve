@@ -1,4 +1,6 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
+import { roomCodeKey } from './names';
+
 /**
  * Join screens say it: phones join a room over the internet (Cloud Run + Socket.IO), so any connection works and the
  * phones don't have to share the host's Wi-Fi. Kit: <JoinNetworkHint /> and RoomChip's QR sheet.
@@ -60,4 +62,11 @@ export function parseJoinCode(text: unknown, options: ParseJoinCodeOptions = {})
     return clean(url.searchParams.get('join'), maxLength);
   }
   return clean(raw, maxLength);
+}
+
+/** This app's join link for a room: this page's origin and path with `?join=<room code>` (lowercase letters and digits). */
+export function roomJoinUrl(room: string): string {
+  if (typeof window === 'undefined' || !window.location) return '';
+  const code = roomCodeKey(room);
+  return code ? `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(code)}` : '';
 }

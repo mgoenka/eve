@@ -119,6 +119,14 @@
     font-size: 150%;
     --mg-content-max: min(90rem, 92vw); /* 90rem = 2160px at 150%: never wider than the screen */
   }
+  /* "Bigger text" (SettingsSheet show.largeText; utils/settingsStore sets <html data-text-size="large">): everything
+     sized in rem grows 12.5%, on TVs too. Only apps that opt in show the switch. */
+  html[data-text-size='large'] {
+    font-size: 112.5%;
+  }
+  html.mg-tv[data-text-size='large'] {
+    font-size: 168.75%;
+  }
   .font-mono {
     font-variant-numeric: tabular-nums;
   }

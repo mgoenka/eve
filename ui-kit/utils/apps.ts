@@ -95,7 +95,7 @@ export function siblingApps(opts: { count?: number; kind?: AppKind; exclude?: st
   const kind = opts.kind ?? APPS.find((a) => a.id === me)?.kind ?? 'game';
   const pool = APPS.filter((a) => a.id !== me && (!native || inStore(a, platform)));
   const day = opts.day ?? Math.floor(Date.now() / 86_400_000);
-  const rotate = (list: CatalogApp[]) => (list.length ? list.map((_, i) => list[(i + day) % list.length]) : list);
+  const rotate = (list: CatalogApp[]): CatalogApp[] => list.map((_, i) => list[(i + day) % list.length]!);
   const same = rotate(pool.filter((a) => a.kind === kind));
   const other = rotate(pool.filter((a) => a.kind !== kind));
   return [...same, ...other].slice(0, opts.count ?? 3);

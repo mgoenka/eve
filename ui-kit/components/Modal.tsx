@@ -15,8 +15,10 @@ export interface ModalProps {
   title?: ReactNode;
   /** Small text under the title. */
   description?: ReactNode;
-  /** Accessible name when there is no visible title. */
+  /** Accessible name when there is no visible title, or one plainer than the title (it wins over the title). */
   ariaLabel?: string;
+  /** id of an element inside the body that describes the dialog (aria-describedby), when there is no `description`. */
+  describedBy?: string;
   children?: ReactNode;
   /** Sticky footer (buttons). */
   footer?: ReactNode;
@@ -79,6 +81,7 @@ export function Modal({
   title,
   description,
   ariaLabel,
+  describedBy,
   children,
   footer,
   headerActions,
@@ -176,9 +179,9 @@ export function Modal({
         ref={panelRef}
         role={role}
         aria-modal="true"
-        aria-labelledby={title ? titleId : undefined}
-        aria-label={!title ? ariaLabel : undefined}
-        aria-describedby={description ? descId : undefined}
+        aria-labelledby={title && !ariaLabel ? titleId : undefined}
+        aria-label={ariaLabel || undefined}
+        aria-describedby={description ? descId : describedBy}
         tabIndex={-1}
         className={cx(
           'relative flex w-full flex-col overflow-hidden border border-mg-border bg-mg-elevated text-mg-text shadow-mg-modal outline-none',

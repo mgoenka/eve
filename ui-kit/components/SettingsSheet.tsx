@@ -12,8 +12,13 @@ export interface SettingsSheetProps {
   onClose: () => void;
   /** Default "Settings". */
   title?: ReactNode;
-  /** Hide toggles that don't apply (e.g. no sounds in the app). Shown by default; onDeviceAi only in apps with AI features (true forces it). */
-  show?: { sound?: boolean; haptics?: boolean; reduceMotion?: boolean; onDeviceAi?: boolean };
+  /**
+   * Hide toggles that don't apply (e.g. no sounds in the app). Shown by default; onDeviceAi only in apps with AI
+   * features (true forces it). Opt-in (shown only with true): largeText ("Bigger text", for apps whose screens were
+   * checked at 112.5%) and colorBlind ("Colour-blind friendly colours", for apps that take their player colours from
+   * utils/playerColors.ts).
+   */
+  show?: { sound?: boolean; haptics?: boolean; reduceMotion?: boolean; onDeviceAi?: boolean; largeText?: boolean; colorBlind?: boolean };
   /** App-specific settings, rendered under the shared toggles. */
   children?: ReactNode;
   /** Small text at the bottom (e.g. version). */
@@ -43,6 +48,12 @@ export function SettingsSheet({ open, onClose, title = 'Settings', show = {}, ch
         ) : null}
         {show.reduceMotion !== false ? (
           <Switch label="Reduce motion" description="Fewer animations and no confetti" checked={s.reduceMotion} onChange={(v) => set({ reduceMotion: v })} />
+        ) : null}
+        {show.largeText === true ? (
+          <Switch label="Bigger text" description="Larger words and buttons on this device" checked={s.largeText} onChange={(v) => set({ largeText: v })} />
+        ) : null}
+        {show.colorBlind === true ? (
+          <Switch label="Colour-blind friendly colours" description="Player colours that stay apart for every kind of colour vision" checked={s.colorBlind} onChange={(v) => set({ colorBlind: v })} />
         ) : null}
         {/* Only in apps with AI features (AiCreditsHost / local AI helpers / enableLocalAiSetting), or show.onDeviceAi: true. */}
         {show.onDeviceAi === true || (show.onDeviceAi !== false && localAiSettingEnabled()) ? <LocalAiSetting /> : null}

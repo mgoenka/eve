@@ -206,7 +206,9 @@ Portal to `<body>`, focus trap + restore, Esc, backdrop click, body scroll lock 
 
 ### `ConfirmDialog` / `useConfirm`
 `open`, `title`, `message`, `children`, `confirmLabel` ('Confirm'), `cancelLabel` ('Cancel'), `tone` `default|danger`,
-`onConfirm` (may return a promise → spinner), `onCancel`. Danger focuses Cancel first.
+`onConfirm` (may return a promise → spinner), `onCancel`. Danger focuses Cancel first. `ariaLabel` (the dialog's name when
+the title is an icon or long), `confirmAriaLabel`, `confirmDisabled`; the message is the dialog's description. Round 5
+additions (bigger text, colour-blind colours, player stats, result share, room wins, invite button): docs/kit-features-r5.md.
 
 ```tsx
 const { confirm, dialog } = useConfirm();

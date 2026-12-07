@@ -901,6 +901,7 @@ export function createBackup(opts: BackupOptions): Backup {
     safeSet(keys.key, k);
     db.cursor = 0;
     cursorKey = k;
+    cancelStaleCodes(k);
     if (byPerson) prefs.enabled = cloud;
     if (!prefs.enabled) {
       // Backup is off here: no network. Everything on this device goes up once it is turned on.
@@ -943,6 +944,26 @@ export function createBackup(opts: BackupOptions): Backup {
 
   /** Codes this page made, with the key each one hands out. */
   const madeCodes = new Map<string, string>();
+  /** Codes this page already took down (kept in madeCodes: linkCodeWaiting still needs to know whose they were). */
+  const cancelledCodes = new Set<string>();
+  /**
+   * Take this page's earlier codes down on the server (POST /link/cancel; best effort: a server from before it
+   * answers 404 and the code just runs out). An unused code hands out the key it was made with for 10 minutes, so
+   * after Unlink (or any key move) the old key could still be fetched with it, and a new code makes the last one
+   * pointless. `which` picks codes by the key they were made with.
+   */
+  function cancelCodes(which: (madeWith: string) => boolean): void {
+    if (!cloud) return;
+    for (const [code, madeWith] of madeCodes) {
+      if (cancelledCodes.has(code) || !which(madeWith)) continue;
+      cancelledCodes.add(code);
+      void fetchJson(`${endpoint}/link/cancel`, { method: 'POST', headers: { [keyHeader]: madeWith }, body: { code }, timeoutMs: 8000 }).catch(() => undefined);
+    }
+  }
+  /** After a key move to `now`: codes made with any other key are taken down. */
+  function cancelStaleCodes(now: string): void {
+    cancelCodes((m) => m !== now);
+  }
   async function createLinkCode() {
     runBefore();
     prefs.used = true;
@@ -950,6 +971,8 @@ export function createBackup(opts: BackupOptions): Backup {
     await syncNow();
     // The joining device needs the real key (encrypted spaces: the server only knows the derived token).
     const key = getKey();
+    // A new code replaces the one shown before: that one comes down (the screen only ever shows the newest).
+    cancelCodes(() => true);
     const made = await fetchJson<{ code: string; expiresAt: number }>(`${endpoint}/link/create`, { method: 'POST', headers: { [keyHeader]: key }, body: {}, timeoutMs: 12000 });
     if (made && typeof made.code === 'string') {
       madeCodes.set(normalizeLinkCode(made.code) ?? made.code, key);
@@ -976,9 +999,10 @@ export function createBackup(opts: BackupOptions): Backup {
   async function linkCodeWaiting(code: string): Promise<boolean | null> {
     // This device left the key that code hands out (Unlink, or a link / restore here or in another tab): the server
     // would say "not waiting" for the new key, which reads as "used" (a false "Linked!"). Unknown instead.
-    const madeWith = madeCodes.get(normalizeLinkCode(code) ?? code);
+    const id = normalizeLinkCode(code) ?? code;
+    const madeWith = madeCodes.get(id);
     const key = getKey();
-    if (madeWith && madeWith !== key) return null;
+    if ((madeWith && madeWith !== key) || cancelledCodes.has(id)) return null;
     try {
       const { waiting } = await fetchJson<{ waiting: boolean }>(`${endpoint}/link/status`, { method: 'POST', headers: { [keyHeader]: key }, body: { code }, timeoutMs: 8000 });
       if (waiting === false && madeWith === key && getKey() === key && prefs.shared !== true) {
@@ -1020,6 +1044,7 @@ export function createBackup(opts: BackupOptions): Backup {
       savePrefs();
       persistNow();
       emit();
+      cancelStaleCodes(k); // a code shown before would still hand out the key this device just left
       void familyStep(true);
       await syncNow();
     });
