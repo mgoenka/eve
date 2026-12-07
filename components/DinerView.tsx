@@ -2674,9 +2674,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     step={0.5}
                     value={durationHours}
                     onChange={(e) => setDurationHours(parseFloat(e.target.value))}
-                    className="w-full mt-3 accent-eve-gold"
+                    // 44 px tall to touch (was the 16 px native slider); the margins keep the track where it was.
+                    className="block w-full h-11 m-0 -mb-3 accent-eve-gold"
                   />
-                  <div className="flex justify-between text-[11px] text-eve-cream/55 italic font-serif mt-1">
+                  <div className="pointer-events-none flex justify-between text-[11px] text-eve-cream/55 italic font-serif mt-1">
                     <span>1.5h</span>
                     <span>4h</span>
                     <span>8h</span>
@@ -2745,7 +2746,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               <label className="block text-[12px] tracking-wide text-eve-gold/80 mb-2 font-medium">
                 Dietary
               </label>
-              <div className="flex flex-wrap gap-2">
+              {/* Rows 2.5 apart, so each chip's 44 px tap area doesn't overlap the row below. */}
+              <div className="flex flex-wrap gap-x-2 gap-y-2.5">
                 {DIETARY_PREFERENCES.map((d) => {
                   const active = dietary.includes(d.id);
                   return (
@@ -2795,7 +2797,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 rows={3}
                 className="w-full px-5 py-4 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-[15px] leading-relaxed resize-none placeholder:text-eve-cream/45 placeholder:italic placeholder:font-serif"
               />
-              <div className="mt-2 flex flex-wrap gap-2">
+              {/* Rows 3.5 apart: the 30 px chips' 44 px tap areas don't overlap the row below. */}
+              <div className="mt-2 flex flex-wrap gap-x-2 gap-y-3.5">
                 {SAMPLE_QUERIES.map((s) => (
                   <button
                     key={s.id}

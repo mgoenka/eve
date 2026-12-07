@@ -59,3 +59,18 @@ test('no icons under 11 px', () => {
   }
   assert.deepEqual(misses, []);
 });
+
+// phaseRef / eveSpeakingRef are read right after awaits (Eve's intro loop, echo filtering), so they are written with
+// the state, never copied by an effect after the render (a fast local-AI intro could read the old phase).
+test('DinerView sets phaseRef and eveSpeakingRef together with their state', () => {
+  const s = src('DinerView.tsx');
+  for (const [setter, ref] of [['setPhase', 'phaseRef'], ['setEveSpeaking', 'eveSpeakingRef']] as const) {
+    const lines = s.split('\n');
+    lines.forEach((line, i) => {
+      if (!new RegExp(`\\b${setter}\\(`).test(line)) return;
+      const near = lines.slice(Math.max(0, i - 3), i + 4).join('\n');
+      assert.ok(near.includes(`${ref}.current =`), `DinerView.tsx:${i + 1}: ${setter}(…) without ${ref}.current = …`);
+    });
+    assert.ok(!new RegExp(`useEffect\\(\\(\\) => \\{\\s*${ref}\\.current = `).test(s), `${ref} copied by an effect`);
+  }
+});
