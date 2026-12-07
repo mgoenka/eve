@@ -57,7 +57,7 @@ export interface ScoreCardData {
   challenge?: string;
   /** Adds "Also on Google Play" to the footer. Default true (never inside the iOS app: Apple doesn't allow it). */
   playStore?: boolean;
-  /** Footer call to action before the host. Default "Play free at" (apps: "Free at", "Cook free at"…). */
+  /** Footer call to action before the host. Default "Play free at" (apps: "Free at", "Cook free at"…); see ctaText. */
   cta?: string;
   /** Row markers: 'rank' (🥇 🥈 🥉, then #4…; ties share a place) or 'none'. Default 'rank'. */
   marker?: 'rank' | 'none';
@@ -439,7 +439,7 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
   ctx.fillText(data.challenge || 'Can you beat this?', pad + 36, fy + fh * 0.36);
   ctx.fillStyle = accent;
   const host = hostOf(data.url);
-  const ctaLine = (data.cta || 'Play free at') + ' ' + host;
+  const ctaLine = ctaText(data.cta) + ' ' + host;
   fitText(ctx, ctaLine, textMax, 32, SANS, 'bold', 18);
   ctx.fillText(ctaLine, pad + 36, fy + fh * 0.62);
   if (showsPlayFooter(data)) {
@@ -561,6 +561,18 @@ export async function recordScoreCardVideo(data: ScoreCardData, format: ScoreCar
 }
 
 /** "Also on Google Play" in the card footer: unless the app turned it off, and never inside the iOS app. */
+/**
+ * The footer's call to action. The Android apps are paid, so inside a native app "free" is dropped ("Play free at" →
+ * "Play at", "Keep score free at" → "Keep score at", "Free boards at" → "Boards at", "Free at" → "Get it at").
+ */
+export function ctaText(cta: string | undefined, native: boolean = nativePlatform() !== null): string {
+  const text = cta || 'Play free at';
+  if (!native) return text;
+  const out = text.replace(/\bfree\s+/i, '').trim();
+  if (/^at\b/i.test(out)) return 'Get it ' + out.toLowerCase();
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
 export function showsPlayFooter(data: { playStore?: boolean }, platform: 'android' | 'ios' | null = nativePlatform()): boolean {
   return data.playStore !== false && platform !== 'ios';
 }
