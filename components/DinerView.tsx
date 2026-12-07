@@ -283,10 +283,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   const [phase, setPhase] = useState<Phase>(restoredEvening ? 'ready' : 'input');
   // Live mirror so async loops (e.g. background filler talk during plan
   // generation) can see the current phase without stale closures.
+  // Written together with every setPhase (not copied by an effect after the render, which an intro arriving
+  // straight from the device's own AI could beat): always set both.
   const phaseRef = useRef<Phase>(restoredEvening ? 'ready' : 'input');
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
 
   const [city, setCity] = useState(initial?.city || SUGGESTED_CITY);
   const [vibe, setVibe] = useState<Vibe>(initial?.vibe || 'date_night');
@@ -503,6 +502,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     setEveSpeaking(false);
     eveSpeakingRef.current = false;
 
+    phaseRef.current = 'input';
     setPhase('input');
     setStops([]);
     setStory(null);
@@ -566,9 +566,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   useEffect(() => {
     userMutedRef.current = userMuted;
   }, [userMuted]);
-  useEffect(() => {
-    eveSpeakingRef.current = eveSpeaking;
-  }, [eveSpeaking]);
+  // eveSpeakingRef is written together with every setEveSpeaking (not copied by an effect after the render):
+  // the voice and echo code read it right after an await, before React has re-rendered.
 
   // When the page-level mute toggles ON, immediately silence any in-flight
   // Eve audio. Otherwise the user keeps hearing what was already playing.
@@ -737,6 +736,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       stopAllAudio();
       const my = speechSeqRef.current;
       setEveSpeaking(true);
+      // The ref with the state: echo filtering reads it while the voice is still being made.
+      eveSpeakingRef.current = true;
       eveLineRef.current = { text, endedAt: 0 };
       let started = false;
       try {
@@ -775,6 +776,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       stopAllAudio();
       const my = speechSeqRef.current;
       setEveSpeaking(true);
+      // The ref with the state: echo filtering reads it while the voice is still being made.
+      eveSpeakingRef.current = true;
       eveLineRef.current = { text, endedAt: 0 };
       try {
         // Eve's voice is on only after the user tapped Activate: their choice, so not gated as speculative.
@@ -863,7 +866,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   useEffect(() => {
     const a = eveAudioRef.current;
     if (!a) return;
-    const onEnd = () => setEveSpeaking(false);
+    const onEnd = () => {
+      setEveSpeaking(false);
+      eveSpeakingRef.current = false;
+    };
     a.addEventListener('ended', onEnd);
     return () => a.removeEventListener('ended', onEnd);
   }, []);
@@ -989,6 +995,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         window.history.replaceState(window.history.state, '', u.toString());
       }
       setError(null);
+      phaseRef.current = 'forging';
       setPhase('forging');
       // The form is gone: start at the top (title, date, the cards as they arrive), not wherever the Plan button was.
       if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
@@ -1118,6 +1125,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         lastPlanKeyRef.current = requestKey;
       } catch (err: any) {
         setError(err?.message || 'Eve could not plan your evening.');
+        phaseRef.current = 'input';
         setPhase('input');
         return;
       }
@@ -1140,6 +1148,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         status: 'pending',
       }));
       setStops(initialStops);
+      phaseRef.current = 'ready';
       setPhase('ready');
       trackPulse('use', 'evening');
 
@@ -1198,6 +1207,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       const restored: ExperienceStop[] = e.stops.map((st) => ({ ...st, status: 'pending' }));
       setStops(restored);
       setStory(e.story || null);
+      phaseRef.current = 'ready';
       setPhase('ready');
       if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
       if (!e.story) {
