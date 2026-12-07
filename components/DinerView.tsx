@@ -59,6 +59,7 @@ import { eveningIcs } from '../lib/ics';
 import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
 import { MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, startMinutes } from '../lib/planEdit';
 import { StopCard } from './StopCard';
+import { NumberField } from './NumberField';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, COPYRIGHT, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, PRIVACY_URL, ReportContentButton, SparklesIcon, TERMS_URL, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
@@ -2599,13 +2600,12 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 <label className="block text-[12px] tracking-wide text-eve-gold/80 mb-2 font-medium">
                   Party
                 </label>
-                <input
-                  type="number"
+                <NumberField
                   aria-label="Party size"
                   min={1}
                   max={20}
                   value={party}
-                  onChange={(e) => setParty(parseInt(e.target.value) || 1)}
+                  onValue={setParty}
                   className="w-full px-5 py-3.5 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base"
                 />
               </div>
@@ -2635,13 +2635,13 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 </label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-eve-cream/50">$</span>
-                  <input
-                    type="number"
+                  <NumberField
                     aria-label="Budget per person in dollars"
                     min={20}
+                    max={2000}
                     step={10}
                     value={budgetPerPerson}
-                    onChange={(e) => setBudgetPerPerson(parseInt(e.target.value) || 50)}
+                    onValue={setBudgetPerPerson}
                     className="w-full pl-8 pr-5 py-3.5 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base"
                   />
                 </div>
