@@ -2716,6 +2716,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 <div className="relative">
                   <input
                     type="range"
+                    // ux-ok: plural — the slider's min is 1.5 h, so the count is never 1
                     aria-label={`Duration, ${durationHours} hours`}
                     min={1.5}
                     max={8}
