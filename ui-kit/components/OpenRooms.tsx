@@ -48,7 +48,7 @@ export function OpenRooms({ appId, apiBase = '', onJoin, className, nearby = fal
               <Button
                 variant="secondary"
                 fullWidth
-                aria-label={`Join ${name}${r.label ? ` (${r.label})` : ''}, ${tag}${r.players != null ? `, ${players(r.players)}` : ''}`}
+                aria-label={`Join ${name}${r.label ? ` (${r.label})` : ''}, ${tag}${r.players ? `, ${players(r.players)}` : ''}`}
                 onClick={() => {
                   trackPulse('use', `open-room-join-${r.source}`);
                   join.current(r.code, r.source);
@@ -57,7 +57,8 @@ export function OpenRooms({ appId, apiBase = '', onJoin, className, nearby = fal
                 <span className="font-semibold text-mg-gold">{name}</span>
                 {r.label ? <span className="inline-block max-w-[9rem] truncate align-bottom text-mg-text-2">{r.label}</span> : null}
                 <span className="rounded-full border border-mg-border px-2 py-0.5 text-xs font-medium text-mg-muted">{tag}</span>
-                {r.players != null ? (
+                {/* 0 = no phones joined yet (the host's own players aren't counted), so show nothing rather than "0". */}
+                {r.players ? (
                   <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-mg-muted" title={players(r.players)}>
                     <UsersIcon size={14} />
                     {r.players}

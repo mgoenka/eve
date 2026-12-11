@@ -5,7 +5,7 @@
  *
  * Sends tiny beacons: "open" (a session starts: page shown, or back after 30 minutes away), "time" (seconds the
  * page was visible), and "game" / "use" through window.mgPulse(event) (ResultsCard and utils/pulse.ts call it).
- * Keeps one random id in localStorage. No cookies, nothing typed, no names. Skips automated browsers.
+ * Keeps one random id in localStorage. No cookies, nothing typed, no names. Skips automated browsers and local dev hosts.
  *
  *   data-endpoint="https://..."  where beacons go (default /api/pulse/hit on the same site)
  *   data-page                    also report the first path segment (the website's sections)
@@ -24,6 +24,9 @@
   try { search = location.search || ''; } catch (e) {}
   if (navigator.webdriver || /headless|lighthouse|bot|crawl|spider/i.test(ua) || /[?&](mgTest|e2e|aiTest)=/i.test(search)) return;
   if (!/^https?:$/.test(location.protocol)) return;
+  // Local dev runs and test servers never count (they used to reach the live Stats service).
+  var host = String(location.hostname || '').toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || /\.localhost$/.test(host)) return;
 
   var store;
   try { store = window.localStorage; store.setItem('mg_pulse_t', '1'); store.removeItem('mg_pulse_t'); } catch (e) { return; }

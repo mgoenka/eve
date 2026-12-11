@@ -38,20 +38,23 @@ export function nativeSheetNote(platform: 'android' | 'ios'): string {
     : 'Sparks don’t expire and are for this app. Paid through Google Play. Sparks are stored with this app on this device; uninstalling or clearing the app’s data without a backup removes them.';
 }
 
-/** The "Sparks" rules lines in the native apps (iOS: no prices, no Google Play, no promo codes, no Android notes). */
+/**
+ * The "Sparks" rules lines in the native apps (iOS: no prices, no Google Play, no promo codes, no Android notes).
+ * The native apps are paid (Mohit 2026-12-08), so nothing shown in them says "free": these lines say what uses Sparks.
+ */
 export function nativeSparksRuleItems(platform: 'android' | 'ios', starter: number, packs: ReadonlyArray<{ credits: number; priceUsd: number }>): string[] {
   const fmt = (n: number) => n.toLocaleString();
   const first = [
-    `The magic features (freshly made rounds, custom themes and more) use Sparks ✨. New players get ${starter} free Sparks to start (while the free daily allowance lasts); your balance is the ✨ chip at the top.`,
-    'Each one uses a few Sparks, based on what it really costs to make, and the ✨ chip shows what each one used. Repeats are free, and everything else is always free.',
+    `The magic features (freshly made rounds, custom themes and more) use Sparks ✨. New players get ${starter} starter Sparks (while today's starter allowance lasts); your balance is the ✨ chip at the top.`,
+    'Each one uses a few Sparks, based on what it really costs to make, and the ✨ chip shows what each one used. Repeats use no Sparks, and nothing else in the app needs them.',
   ];
   if (platform === 'ios') return [...first, 'Sparks don’t expire. Sparks are stored with this app on this device; deleting the app without a backup removes them.'];
   const list = packs.map((p) => `${fmt(p.credits)} Sparks for $${p.priceUsd.toFixed(2)}`).join(', ');
   return [
     ...first,
     `Tap the chip to get more: ${list} (US prices; Google Play shows your local price). Sparks are added as soon as Google Play confirms the payment.`,
-    'Have a promo code? Tap the chip, then “Have a promo code?”, for free Sparks (each code works once in this app).',
-    'Phones with built-in AI (Pixel 9 and newer, Galaxy S25 and newer, and more) make some of these right on the phone, for free: no Sparks used. Switch it off in Settings under “Use this device’s AI”.',
+    'Have a promo code? Tap the chip, then “Have a promo code?”, for bonus Sparks (each code works once in this app).',
+    'Phones with built-in AI (Pixel 9 and newer, Galaxy S25 and newer, and more) make some of these right on the phone: no Sparks used. Switch it off in Settings under “Use this device’s AI”.',
     'Sparks don’t expire. Sparks are stored with this app on this device; uninstalling or clearing the app’s data without a backup removes them (with Android backup on, they come back after a reinstall on the same Google account).',
   ];
 }

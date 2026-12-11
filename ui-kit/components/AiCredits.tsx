@@ -84,7 +84,7 @@ function OwnerCodeForm() {
   if (!open) {
     return (
       <button type="button" className="mt-3 text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setOpen(true)}>
-        Have a promo code? Get free Sparks
+        {isNativeApp() ? 'Have a promo code?' : 'Have a promo code? Get free Sparks'}
       </button>
     );
   }
@@ -643,14 +643,18 @@ export function CreditsSheet() {
   // iOS: Apple requires its own in-app purchase, so nothing is sold there (no packs, no Google Play text).
   const platform = creditsPlatform();
   const parts = sheetParts(platform, s.owner);
+  // Inside the native apps (paid, Mohit 2026-12-08) nothing says "free": the lines say what uses Sparks instead.
+  const native = viaPlay || platform !== 'web';
+  const rest = native ? 'Nothing else needs Sparks.' : 'Everything else stays free.';
+  const starter = native ? 'Starter Sparks' : 'Free starter Sparks';
   // A wallet that never got Sparks (no starter: paused or limited, never bought) is "getting", not "out of", Sparks.
   const noStarter = (s.starterPaused || s.starterLimited) && !s.paid && !s.owner;
   const neverHad = noStarter && (s.balance ?? 0) <= 0;
   const starterNote = !noStarter || (s.balance ?? 0) > 0
     ? null
     : s.starterPaused
-      ? parts.canBuy ? 'Free starter Sparks are paused for today. Check back tomorrow, or get a pack below.' : 'Free starter Sparks are paused for today. Check back tomorrow.'
-      : parts.canBuy ? 'Free starter Sparks aren’t available on this network right now. You can still get a pack below.' : 'Free starter Sparks aren’t available on this network right now.';
+      ? parts.canBuy ? `${starter} are paused for today. Check back tomorrow, or get a pack below.` : `${starter} are paused for today. Check back tomorrow.`
+      : parts.canBuy ? `${starter} aren’t available on this network right now. You can still get a pack below.` : `${starter} aren’t available on this network right now.`;
   return (
     <Modal
       open={s.sheetOpen}
@@ -667,10 +671,10 @@ export function CreditsSheet() {
       {s.sheetReason === 'insufficient' ? (
         <p role="status" className="mb-4 rounded-mg-sm border border-mg-gold/40 bg-mg-gold/10 px-3 py-2 text-sm text-mg-text">
           {!parts.canBuy
-            ? `${neverHad ? 'This needs Sparks' : 'You’re out of Sparks'}${s.needed ? ` (about ${fmt(s.needed)})` : ''}. Everything else stays free.`
+            ? `${neverHad ? 'This needs Sparks' : 'You’re out of Sparks'}${s.needed ? ` (about ${fmt(s.needed)})` : ''}. ${rest}`
             : neverHad
-            ? `Get Sparks to use this${s.needed ? ` (it needs about ${fmt(s.needed)})` : ''}. Everything else stays free.`
-            : `You’re out of Sparks${s.needed ? ` (this one needs about ${fmt(s.needed)})` : ''}. Get more to keep the magic going — everything else stays free.`}
+            ? `Get Sparks to use this${s.needed ? ` (it needs about ${fmt(s.needed)})` : ''}. ${rest}`
+            : `You’re out of Sparks${s.needed ? ` (this one needs about ${fmt(s.needed)})` : ''}. Get more to keep the magic going${native ? `. ${rest}` : ' — everything else stays free.'}`}
         </p>
       ) : null}
       {starterNote ? (
@@ -743,7 +747,7 @@ export function CreditsSheet() {
       ) : null}
 
       <p className="mt-4 text-xs leading-relaxed text-mg-subtle">
-        Each magic action uses a few Sparks, based on what it really costs to make, and the ✨ chip shows what each one used. Repeats are free.{' '}
+        Each magic action uses a few Sparks, based on what it really costs to make, and the ✨ chip shows what each one used. {native ? 'Repeats use no Sparks.' : 'Repeats are free.'}{' '}
         {viaPlay || platform !== 'web'
           ? nativeSheetNote(platform === 'ios' ? 'ios' : 'android')
           : 'Sparks work in all of Mohit’s apps and games in this browser. Sparks are tied to this browser and are kept as long as you use them at least once every 400 days. Secure checkout by Stripe (sold through Link), prices in US dollars.'}
