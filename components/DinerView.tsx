@@ -2888,7 +2888,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               {imageLimit && (
                 <p className="mt-2 text-center text-[12px] text-eve-cream/60 italic font-serif" aria-live="polite">
                   {imageLimit.remaining > 0
-                    ? `Eve paints the first stop card; tap Show picture for the others. ${imageLimit.remaining} of ${imageLimit.limit} paintings left this hour; repeat cards are free.`
+                    ? `Eve paints the first stop card; tap Show picture for the others. ${imageLimit.remaining} of ${imageLimit.limit} paintings left this hour; repeat cards don’t count.`
                     : `Eve has painted her ${imageLimit.limit} cards for this hour. Plans still work, with photos, until she rests (about ${Math.max(1, Math.ceil(imageLimit.resetInSec / 60))} min).`}
                 </p>
               )}
@@ -3462,7 +3462,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         open={whenSheetOpen}
         onClose={() => setWhenSheetOpen(false)}
         title="Day and start time"
-        description="The same stops on another day or at another time: every stop moves with the start. Free, and it works offline."
+        description="The same stops on another day or at another time: every stop moves with the start. No Sparks, and it works offline."
         size="sm"
         footer={
           <div className="flex justify-end gap-2">
