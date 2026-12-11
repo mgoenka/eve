@@ -6,6 +6,8 @@
 // theirs. This is the right move from a UX standpoint until we ink
 // individual partnership APIs.
 
+import { stopSpans } from './ics';
+
 export type ReservationPlatform = 'opentable' | 'resy' | 'tock';
 
 export interface ReservationLinkInput {
@@ -16,9 +18,34 @@ export interface ReservationLinkInput {
   startTime?: string;      // 24-hour "HH:MM"
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** Today on the device's own calendar (toISOString is the UTC date: yesterday or tomorrow for part of the day). */
+const localToday = (now = new Date()) => `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+
 function isoDate(d?: string): string {
   if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-  return new Date().toISOString().slice(0, 10);
+  return localToday();
+}
+
+/**
+ * The date and time to book stop `index` for: its own arrival on the card (dessert at 9:10 PM, not the evening's
+ * 7:30 PM start), on the next day when it is after midnight. Falls back to the evening's date and start time.
+ */
+export function bookingSlot(
+  whenISO: string,
+  startTime: string,
+  stops: { approxArrival?: string; durationMinutes?: number }[],
+  index: number,
+): { whenISO: string; startTime: string } {
+  const span = stopSpans(stops)[index];
+  if (!span || !/^\d{4}-\d{2}-\d{2}$/.test(whenISO)) return { whenISO, startTime };
+  const [y, m, d] = whenISO.split('-').map(Number) as [number, number, number];
+  const day = new Date(Date.UTC(y, m - 1, d + Math.floor(span.start / 1440)));
+  const mins = ((span.start % 1440) + 1440) % 1440;
+  return {
+    whenISO: `${day.getUTCFullYear()}-${pad2(day.getUTCMonth() + 1)}-${pad2(day.getUTCDate())}`,
+    startTime: `${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`,
+  };
 }
 
 function timeOrDefault(t?: string): string {

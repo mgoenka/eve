@@ -299,12 +299,15 @@ export async function eveStory(input: {
   vibe: string;
   city: string;
   party: number;
-}, opts: { userAsked?: boolean } = {}): Promise<EveStory> {
+}, opts: { userAsked?: boolean; reopened?: boolean } = {}): Promise<EveStory> {
+  // The story of a night just planned is core content (charged like the plan). An evening reopened from a shared link
+  // or an old save didn't ask for one: with Eve's voice off it is an extra, written only when it can't spend Sparks.
+  const ai = opts.reopened && !opts.userAsked ? 'background' : 'core';
   return runLocalFirst<EveStory>({
     // Longer evenings (4-6 stops) need room for a beat per extra stop.
     minOutputTokens: LOCAL_TOKENS.story + Math.max(0, input.stops.length - 3) * 90,
     local: () => localStory(input),
-    server: () => call('/api/eve-story', input, { timeoutMs: 45_000, ai: 'core' }),
+    server: () => call('/api/eve-story', input, { timeoutMs: 45_000, ai }),
   });
 }
 

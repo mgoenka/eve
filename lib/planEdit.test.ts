@@ -61,3 +61,17 @@ test('swap twice is the evening it was; the last stop has no next to swap with',
   assert.equal(swapStops(stops, -1), stops);
   assert.equal(swapStops(stops, 0.5), stops);
 });
+
+test('running late: before the evening everything starts later; at a stop you stay longer; on the way the walk is longer', async () => {
+  const { runLate } = await import('./planEdit');
+  assert.deepEqual(view(runLate(stops, { state: 'soon', stop: 0 })), ['7:45 PM Dinner +0', '8:55 PM Dessert +10', '9:35 PM Drinks +10', '10:45 PM Walk +10']);
+  const atDessert = runLate(stops, { state: 'at', stop: 1 });
+  assert.deepEqual(view(atDessert), ['7:30 PM Dinner +0', '8:40 PM Dessert +10', '9:35 PM Drinks +10', '10:45 PM Walk +10']);
+  assert.equal(atDessert[1]!.durationMinutes, 45);
+  assert.deepEqual(view(runLate(stops, { state: 'between', next: 2 })), ['7:30 PM Dinner +0', '8:40 PM Dessert +10', '9:35 PM Drinks +25', '10:45 PM Walk +10']);
+  // Twice is 30 minutes; a bad index or unreadable times change nothing.
+  assert.equal(runLate(runLate(stops, { state: 'soon', stop: 0 }), { state: 'soon', stop: 0 })[0]!.approxArrival, '8:00 PM');
+  assert.equal(runLate(stops, { state: 'at', stop: 9 }), stops);
+  const odd = stops.map((s) => ({ ...s, approxArrival: 'later' }));
+  assert.equal(runLate(odd, { state: 'soon', stop: 0 }), odd);
+});

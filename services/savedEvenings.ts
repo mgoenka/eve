@@ -69,12 +69,23 @@ function sanitizeStory(raw: any): EveStory | null {
   return out.opening || out.atStop1 ? out : null;
 }
 
+/**
+ * An id for an evening that came without one (a shared ?e= link, a hand-made backup): the same every time it is
+ * read, so its backup record, Remove and the open evening all keep pointing at it (a new id on every load did not).
+ */
+function contentId(title: string, city: string, stops: SavedStop[]): string {
+  const s = [title, city, ...stops.map((x) => x.name)].join('|').toLowerCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return `e${h.toString(36)}`;
+}
+
 export function sanitizeEvening(raw: any): SavedEvening | null {
   if (!raw || typeof raw !== 'object') return null;
   const stops = sanitizeStops(raw.stops);
   if (stops.length === 0) return null;
   return {
-    id: str(raw.id, 40) || String(Date.now()),
+    id: str(raw.id, 40) || contentId(str(raw.title, 120), str(raw.city, 120), stops),
     savedAt: num(raw.savedAt, Date.now(), 0, 8.64e15),
     title: str(raw.title, 120) || 'A planned evening.',
     city: str(raw.city, 120),

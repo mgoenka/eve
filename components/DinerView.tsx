@@ -57,8 +57,9 @@ import { getPicture, pictureKey, putPicture } from '../services/stopPictures';
 import { isEcho } from '../lib/evePrompts';
 import { eveningIcs } from '../lib/ics';
 import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
-import { MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, startMinutes, swapStops } from '../lib/planEdit';
+import { LATE_MINUTES, MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, runLate, startMinutes, swapStops } from '../lib/planEdit';
 import { StopCard } from './StopCard';
+import { bookingSlot, openTableUrl } from '../lib/reservations';
 import { NumberField } from './NumberField';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
@@ -318,12 +319,13 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   // Only the newest story request lands: a story for an evening that was since changed (a refine, a new
   // plan) arriving late used to replace the new evening's story.
   const storySeqRef = useRef(0);
-  const loadStory = useCallback((input: Parameters<typeof eveStory>[0]) => {
+  const loadStory = useCallback((input: Parameters<typeof eveStory>[0], opts: { reopened?: boolean } = {}) => {
     const seq = ++storySeqRef.current;
     setStoryPending(true);
-    // With Eve's voice on, the story is what she walks the user through (their choice, so not gated as
-    // speculative AI); with it off it is an extra that runs only when it can't spend Sparks.
-    return eveStory(input, { userAsked: !mutedRef.current })
+    // A night just planned gets its story as part of the plan. A reopened evening (shared link, old save) gets one
+    // when Eve's voice is on (she walks the user through it, their choice); with it off it is an extra that runs
+    // only when it can't spend Sparks.
+    return eveStory(input, { userAsked: !mutedRef.current, ...opts })
       .then((st) => {
         if (seq !== storySeqRef.current) throw new Error('stale story');
         return st;
@@ -1211,13 +1213,16 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       setPhase('ready');
       if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
       if (!e.story) {
-        loadStory({
-          title: e.title,
-          stops: restored.map((st) => ({ name: st.name, kind: st.kind, oneLineVibe: st.oneLineVibe, signatureItem: st.signatureItem })),
-          vibe: e.vibe,
-          city: e.city,
-          party: e.party,
-        })
+        loadStory(
+          {
+            title: e.title,
+            stops: restored.map((st) => ({ name: st.name, kind: st.kind, oneLineVibe: st.oneLineVibe, signatureItem: st.signatureItem })),
+            vibe: e.vibe,
+            city: e.city,
+            party: e.party,
+          },
+          { reopened: true },
+        )
           .then((st) => {
             if (!cancelRef.current) setStory(st);
           })
@@ -2254,6 +2259,49 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   const goToStop = (i: number) =>
     document.getElementById(`stop-${i}`)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 
+  // "Running late" on the night (free, offline): what's ahead moves 15 minutes later, what's done stays. The story
+  // stays (it names no times); a recorded narration reads the old times out, so it goes. Undo puts the times back.
+  const runLateNow = useCallback(() => {
+    if (!now || refining || phase !== 'ready') return;
+    const next = runLate(stops, now);
+    if (next === stops) return;
+    const before = { stops, startTime, narrationAudio, narrationText: narrationText_, narrationKey };
+    walkingCancelRef.current = true;
+    setWalkingIdx(-1);
+    setStops(next);
+    setNarrationAudio(null);
+    setNarrationText('');
+    setNarrationKey('');
+    setPlaying(false);
+    try {
+      audioRef.current?.pause();
+    } catch {}
+    const first = startMinutes(next[0]?.approxArrival || '');
+    if (now.state === 'soon' && first !== null) setStartTime(hhmm(first));
+    trackPulse('use', 'running-late');
+    const ahead = now.state === 'soon' ? 0 : now.state === 'at' ? now.stop + 1 : now.next;
+    const at = next[ahead]?.approxArrival;
+    toast.info(at ? `Running late: ${next[ahead]!.name} is now at ${at}.` : `Running late: ${LATE_MINUTES} more minutes here.`, {
+      id: 'eve-running-late',
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          setStops((cur) =>
+            cur.length === before.stops.length && cur.every((st, i) => st.name === before.stops[i]!.name)
+              ? cur.map((st, i) => ({ ...st, approxArrival: before.stops[i]!.approxArrival, durationMinutes: before.stops[i]!.durationMinutes, walkMinutesFromPrev: before.stops[i]!.walkMinutesFromPrev }))
+              : cur,
+          );
+          setStartTime(before.startTime);
+          if (before.narrationAudio) {
+            setNarrationAudio(before.narrationAudio);
+            setNarrationText(before.narrationText);
+            setNarrationKey(before.narrationKey);
+          }
+        },
+      },
+    });
+  }, [now, refining, phase, stops, startTime, narrationAudio, narrationText_, narrationKey, toast]);
+
   // "Add to calendar": an .ics with one event per stop at its arrival time, on the plan's date (today when it has none).
   const addToCalendar = useCallback(async () => {
     const dateISO = /^\d{4}-\d{2}-\d{2}$/.test(whenISO || '') ? whenISO : todayISO();
@@ -2990,6 +3038,17 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   </a>
                 );
               })()}
+              {canEditStops && (
+                <button
+                  type="button"
+                  onClick={runLateNow}
+                  aria-label={`Running late: move what's ahead ${LATE_MINUTES} minutes later`}
+                  title={`Running late: move what's ahead ${LATE_MINUTES} minutes later`}
+                  className="hit-44 relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.10] border border-eve-gold/30 hover:border-eve-gold/50 text-eve-cream/85 hover:text-eve-cream text-xs font-semibold tracking-wide transition-colors"
+                >
+                  <ClockIcon size={11} className="text-eve-gold" aria-hidden="true" />+{LATE_MINUTES} min
+                </button>
+              )}
             </div>
           )}
           {phase === 'ready' && fromShare && (
@@ -3161,8 +3220,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   stop={stop}
                   index={i}
                   city={city}
-                  whenISO={whenISO}
-                  startTime={startTime}
+                  {...bookingSlot(whenISO, startTime, stops, i)}
                   party={party}
                   highlighted={highlightedStopIdx === i}
                   dimmed={walkingIdx >= 0 && highlightedStopIdx >= 0 && highlightedStopIdx !== i}
@@ -3241,7 +3299,12 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             </a>
             {stops.find((s) => s.kind === 'dinner') && (
               <a
-                href={`https://www.opentable.com/s?term=${encodeURIComponent(stops.find((s) => s.kind === 'dinner')!.name + ' ' + city)}&covers=${party}`}
+                href={openTableUrl({
+                  restaurantName: stops.find((s) => s.kind === 'dinner')!.name,
+                  city,
+                  party,
+                  ...bookingSlot(whenISO, startTime, stops, stops.findIndex((s) => s.kind === 'dinner')),
+                })}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hit-44 relative inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-eve-rose/15 hover:bg-eve-rose/25 border border-eve-rose/40 text-eve-rose text-sm font-medium transition-colors"

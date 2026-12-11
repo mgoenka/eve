@@ -77,3 +77,32 @@ export function earlierStart(firstArrival: string): string | null {
   if (now === null || now <= EARLIEST_START) return null;
   return hhmm(Math.max(EARLIEST_START, now - 60));
 }
+
+/** How much later "Running late" moves the rest of the evening each tap. */
+export const LATE_MINUTES = 15;
+
+/**
+ * "Running late" on the night itself (free, offline): what's still ahead moves `minutes` later and what's done stays.
+ * Before the first stop the whole evening starts later; at a stop you stay that much longer; on the way to the next
+ * stop the walk takes that much longer. Each stop keeps its own length otherwise, so the cards, the calendar file and
+ * the booking links all follow. Returns the same list when nothing can move.
+ */
+export function runLate<T extends TimedStop>(
+  stops: T[],
+  where: { state: 'soon'; stop: number } | { state: 'at'; stop: number } | { state: 'between'; next: number },
+  minutes = LATE_MINUTES,
+): T[] {
+  if (!stops.length || !(minutes > 0)) return stops;
+  const first = parseClock(stops[0]!.approxArrival);
+  if (first === null) return stops;
+  if (where.state === 'soon') return normalizeArrivals(stops, hhmm(first + minutes));
+  const i = where.state === 'at' ? where.stop : where.next;
+  const s = stops[i];
+  if (!s) return stops;
+  const next = stops.slice();
+  next[i] =
+    where.state === 'at'
+      ? { ...s, durationMinutes: Math.min(480, Math.round(s.durationMinutes || 60) + minutes) }
+      : { ...s, walkMinutesFromPrev: Math.min(240, Math.max(0, s.walkMinutesFromPrev || 0) + minutes) };
+  return normalizeArrivals(next, stops[0]!.approxArrival);
+}
