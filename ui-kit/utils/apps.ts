@@ -36,7 +36,7 @@ export const APPS: CatalogApp[] = [
   { id: 'buzzer', name: 'Buzzer', url: 'https://buzzer.mohitgoenka.com/', play: 'com.mohitgoenka.buzzer', playPending: true, kind: 'game', party: true, emoji: '🔔', blurb: 'Quiz buzzers on every phone' },
   { id: 'spinner', name: 'Spinner', url: 'https://spinner.mohitgoenka.com/', play: 'com.mohitgoenka.spinner', playPending: true, kind: 'tool', emoji: '🌀', blurb: 'Spin a wheel to decide' },
   { id: 'catan', name: 'Settlers', url: 'https://settlers.mohitgoenka.com/', play: 'com.mohitgoenka.catan.twa', kind: 'tool', emoji: '🗺️', blurb: 'Balanced hex boards' },
-  { id: 'scorer', name: 'Scorer', url: 'https://scorer.mohitgoenka.com/', kind: 'tool', emoji: '📊', blurb: 'Keep score for any game' },
+  { id: 'scorer', name: 'Scorer', url: 'https://scorer.mohitgoenka.com/', play: 'com.mohitgoenka.scorer', kind: 'tool', emoji: '📊', blurb: 'Keep score for any game' },
   { id: 'recipe', name: 'Recipe', url: 'https://recipe.mohitgoenka.com/', play: 'com.mohitgoenka.recipe', kind: 'tool', emoji: '🍳', blurb: 'Recipes from any dish or fridge' },
   { id: 'travel', name: 'Travel', url: 'https://travel.mohitgoenka.com/', play: 'com.mohitgoenka.travel', kind: 'tool', emoji: '✈️', blurb: 'Day-by-day trip plans' },
   { id: 'fit', name: 'Fit', url: 'https://fit.mohitgoenka.com/', play: 'com.mohitgoenka.fit', kind: 'tool', emoji: '💪', blurb: 'Meals and workouts that fit' },
