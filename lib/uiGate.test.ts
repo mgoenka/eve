@@ -74,3 +74,17 @@ test('DinerView sets phaseRef and eveSpeakingRef together with their state', () 
     assert.ok(!new RegExp(`useEffect\\(\\(\\) => \\{\\s*${ref}\\.current = `).test(s), `${ref} copied by an effect`);
   }
 });
+
+// Mohit (2026-12-12): no "free" wording shown in the apps (the Android app is paid). Text in components and App.tsx,
+// comments left out; dietary words ("Gluten-free") and identifiers (freeText, free-form) are not that word.
+test('no "free" wording on Eve\'s screens', () => {
+  const misses: string[] = [];
+  const sources = [...files.map((f) => [f, src(f)] as const), ['App.tsx', readFileSync(join(DIR, '..', 'App.tsx'), 'utf8')] as const];
+  for (const [f, s] of sources) {
+    const code = s.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    code.split('\n').forEach((line, i) => {
+      for (const m of line.matchAll(/(?<![\w-])free(?![\w-])/gi)) misses.push(`${f}:${i + 1} …${line.slice(Math.max(0, m.index! - 30), m.index! + 30).trim()}…`);
+    });
+  }
+  assert.deepEqual(misses, [], `"free" in visible text:\n${misses.join('\n')}`);
+});

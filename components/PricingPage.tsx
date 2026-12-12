@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, BackIcon, SparklesIcon, isNativeApp } from '../ui-kit';
+import { AppFooter, AppHeader, BackIcon, SparklesIcon, isNativeApp, useCredits } from '../ui-kit';
 
 const RESTAURANT_FEATURES = [
   'Daily AI content pack — Instagram, Reel, menu card, email, SMS',
@@ -42,6 +42,8 @@ export function PricingPage({ onBack }: Props) {
 
   // Google Play payments policy: no web checkout or prices inside the Android app.
   const native = isNativeApp();
+  // Website: Sparks are mentioned only while the server meters this page (the web Sparks switch is on).
+  const sparksOn = useCredits().enabled;
   const [loadingTier, setLoadingTier] = useState<'restaurant' | 'diner' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,7 +51,7 @@ export function PricingPage({ onBack }: Props) {
     setError(null);
     setLoadingTier(tier);
     try {
-      if (!SUBSCRIPTIONS_ENABLED) throw new Error('Plans are coming soon. Everything in Eve is free for now.');
+      if (!SUBSCRIPTIONS_ENABLED) throw new Error('Plans aren’t open yet. Everything in Eve works today without one.');
       const res = await fetch('/api/stripe/create-checkout-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -97,7 +99,7 @@ export function PricingPage({ onBack }: Props) {
             Plans aren’t available in the app
           </h1>
           <p className="text-eve-cream/70 text-base leading-relaxed mb-7">
-            Everything in Eve works here for free: plan evenings, talk to Eve, refine and share plans, and make restaurant content packs. Eve paints up to 40 pictures an hour.
+            Everything in Eve works right here, no plan needed: plan evenings, talk to Eve, refine and share plans, and make restaurant content packs. New plans, painted stop cards, Eve’s voice and content packs use Sparks ✨. Eve paints up to 40 pictures an hour.
           </p>
           <button
             onClick={onBack}
@@ -235,8 +237,11 @@ export function PricingPage({ onBack }: Props) {
               <p className="mt-2 text-eve-cream/70 text-sm leading-relaxed">Yes. One click. No "we’d hate to see you go" obstacle course.</p>
             </details>
             <details className="rounded-2xl bg-white/[0.03] border border-white/10 px-5 py-4 group">
-              <summary className="cursor-pointer text-eve-cream/95 font-medium text-sm">When does Diner Premium come out of free trial?</summary>
-              <p className="mt-2 text-eve-cream/70 text-sm leading-relaxed">All diner planning is free during launch. Premium is a paid layer on top once that opens — you’ll see it before you’re charged.</p>
+              <summary className="cursor-pointer text-eve-cream/95 font-medium text-sm">Do I need Diner Premium to plan evenings?</summary>
+              <p className="mt-2 text-eve-cream/70 text-sm leading-relaxed">
+                No. Planning, refining and sharing evenings all work today without a plan.
+                {sparksOn ? ' New plans, painted stop cards and Eve’s voice use Sparks ✨.' : ''}
+              </p>
             </details>
           </div>
         </section>
