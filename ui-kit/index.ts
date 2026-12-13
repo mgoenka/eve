@@ -149,7 +149,7 @@ export { createLazySocket, IDLE_DISCONNECT_EVENT } from './utils/lazySocket';
 // Rooms with no internet (docs/nearby-play.md): a room server on the host's device, phone-to-phone links, and one
 // game socket that moves between the server and a device room.
 export { LocalServer, LocalServerSocket, LocalClientSocket, loopbackPair, LOCAL_ROOM_PROTOCOL, KEEPALIVE_MS, DEAD_AFTER_MS, type Link, type LocalServerOptions, type LocalClientOptions } from './utils/localRoom';
-export { nearbyTransport, nativeNearbyTransport, devNearbyTransport, browseNearby, type NearbyTransport, type NearbyRoomOffer, type NearbyRoomSeen, type NearbyBrowse, type NearbyBrowseOptions } from './utils/nearby';
+export { nearbyAvailable, nearbyTransport, nativeNearbyTransport, devNearbyTransport, browseNearby, type NearbyTransport, type NearbyRoomOffer, type NearbyRoomSeen, type NearbyBrowse, type NearbyBrowseOptions } from './utils/nearby';
 export { createRoomSocket, type RoomSocket, type RoomSocketLike, type RoomSocketMode } from './utils/roomTransport';
 // Side effect: automated browsers tag their requests so AI routes answer with free fixtures.
 export { isAutomatedBrowser, AI_TEST_HEADER } from './utils/testMode';
@@ -176,7 +176,7 @@ export {
   NOTIFICATION_EVENT,
 } from './utils/nativeShell';
 export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, NativePermission, NativeDailyReminder, NotificationOpenDetail } from './utils/nativeShell';
-export { parseJoinCode, roomJoinUrl, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT } from './utils/joinCode';
+export { parseJoinCode, roomJoinUrl, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT, JOIN_OFFLINE_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
 export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, fitLength, findByName, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
 export { useBackButton, handleBack as backButtonPress, topLayer } from './hooks/useBackButton';

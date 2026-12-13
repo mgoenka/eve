@@ -412,6 +412,12 @@ export function nearbyTransport(scope: string): NearbyTransport | null {
   return devNearbyOn() ? devNearbyTransport(scope) : nativeNearbyTransport();
 }
 
+/** True when this device can join a room nearby with no internet: the Android app's transport or ?nearbyDev=1 (no side effects). */
+export function nearbyAvailable(): boolean {
+  if (typeof window === 'undefined') return false;
+  return devNearbyOn() || !!(window as unknown as { MGNativeShell?: { nearby?: unknown } }).MGNativeShell?.nearby;
+}
+
 /** ?nearbyDev=1 turns the dev transport on for this tab (kept in sessionStorage, so the game's own URL changes keep it). */
 function devNearbyOn(): boolean {
   if (typeof window === 'undefined') return false;

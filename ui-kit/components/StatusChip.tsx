@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
-import { JOIN_NEARBY_HINT, JOIN_NETWORK_HINT } from '../utils/joinCode';
+import { JOIN_NEARBY_HINT, JOIN_NETWORK_HINT, JOIN_OFFLINE_HINT } from '../utils/joinCode';
+import { nearbyAvailable } from '../utils/nearby';
 import { copyToClipboard, shareOrCopy } from '../utils/share';
 import { ROOM_CODE_MAX, displayRoomName, nameKey, roomCodeKey } from '../utils/names';
 import { CopyIcon, DoorIcon, QrCodeIcon, ShareIcon } from './icons';
@@ -98,8 +99,8 @@ function useOffline(): boolean {
  */
 export function JoinNetworkHint({ className }: { className?: string }) {
   const offline = useOffline();
-  const nearby = typeof window !== 'undefined' && !!(window as unknown as { MGNativeShell?: { nearby?: unknown } }).MGNativeShell?.nearby;
-  return <p className={cx('text-center text-xs text-mg-muted', className)}>{offline && nearby ? JOIN_NEARBY_HINT : JOIN_NETWORK_HINT}</p>;
+  // Offline: nearby joining where this device has it (the Android app, ?nearbyDev=1), else say a connection is needed.
+  return <p className={cx('text-center text-xs text-mg-muted', className)}>{offline ? (nearbyAvailable() ? JOIN_NEARBY_HINT : JOIN_OFFLINE_HINT) : JOIN_NETWORK_HINT}</p>;
 }
 
 /**

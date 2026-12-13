@@ -206,7 +206,7 @@ export function AppHeader({
         href={hubHref}
         {...(hubNewTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
         aria-label={hubLabel}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded text-xs font-medium text-mg-muted transition-colors hover:text-mg-gold sm:justify-start md:text-sm"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded text-xs font-medium text-mg-muted transition-colors hover:text-mg-gold sm:justify-start md:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mg-gold"
       >
         <span className="hidden sm:inline">{hubLabel}&nbsp;</span>
         <span aria-hidden="true" className="text-base sm:text-[inherit]">🎮</span>

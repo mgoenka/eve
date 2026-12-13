@@ -60,5 +60,5 @@ export function adultThemeSafety(adult: boolean): typeof ADULT_SAFETY_SETTINGS |
   return adult ? ADULT_SAFETY_SETTINGS : undefined;
 }
 
-/** Short label a game may show beside an adult theme (same chip style as its other theme chips). */
-export const ADULT_THEME_LABEL = '🔞 Adults';
+/** The mark beside an adult theme's name (Mohit 2026-12-13: "only 🔞 is enough"); give it an aria-label like "Adult theme". */
+export const ADULT_THEME_LABEL = '🔞';

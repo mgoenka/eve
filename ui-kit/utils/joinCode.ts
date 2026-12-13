@@ -7,6 +7,8 @@ import { roomCodeKey } from './names';
  */
 export const JOIN_NETWORK_HINT = 'Join on Wi-Fi or mobile data. Phones don’t need to share a network.';
 /** The same line with no internet, in the Android app (rooms run on the host's phone, found nearby). */
+/** Offline with no way to join nearby (a browser): joining needs a connection. */
+export const JOIN_OFFLINE_HINT = 'No internet: connect to Wi-Fi or mobile data to join.';
 export const JOIN_NEARBY_HINT = 'No internet? Stay near the host with Bluetooth on: phones join nearby, even in airplane mode.';
 
 /** Room codes the games use: letters, digits, space, '-' and '_' (rooms.ts normalises case and spaces). */
