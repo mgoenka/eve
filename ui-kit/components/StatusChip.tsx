@@ -52,7 +52,7 @@ export function StatusChip({ label, value, icon, tone = 'neutral', onClick, titl
       {body}
     </button>
   ) : (
-    <span className={cls} title={title} aria-label={aria['aria-label']}>
+    <span className={cls} title={title} role={aria['aria-label'] ? 'img' : undefined} aria-label={aria['aria-label']}>
       {body}
     </span>
   );
