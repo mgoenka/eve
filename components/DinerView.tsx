@@ -681,7 +681,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   }, []);
 
   const detectLocation = useCallback(async () => {
-    if (!('geolocation' in navigator)) return;
+    if (!('geolocation' in navigator)) {
+      toast.error('Location is not available on this device. Type your city or neighborhood instead.');
+      return;
+    }
     setLocating(true);
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -701,12 +704,20 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       } catch {
         setCity(`${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`);
       }
-    } catch {
-      // user denied
+    } catch (err) {
+      // Denied or unavailable: say so (the button used to just stop spinning), and how to fix it.
+      const denied = (err as GeolocationPositionError | null)?.code === 1;
+      toast.error(
+        denied
+          ? isNativeApp()
+            ? 'Location permission is off. Allow location for Eve in your phone settings, or type your city.'
+            : 'Location permission is off. Allow location for this site, or type your city.'
+          : 'Could not get your location. Try again, or type your city.',
+      );
     } finally {
       setLocating(false);
     }
-  }, []);
+  }, [toast]);
 
   // Stop ALL Eve-related audio sources before starting a new one. Prevents
   // overlapping audio (e.g. walkthrough playing on top of plan narration).
