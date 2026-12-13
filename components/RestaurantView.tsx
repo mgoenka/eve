@@ -138,7 +138,8 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
   useEffect(() => {
     if (!name.trim() || !city.trim()) return;
     let cancelled = false;
-    (async () => {
+    // Looked up once typing pauses (not on every key), for the restaurant named now.
+    const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/restaurant/brand/${encodeURIComponent(brandId)}`, { signal: AbortSignal.timeout(15_000) });
         const data = (await res.json()) as { brand?: any; instagramAvailable?: boolean };
@@ -146,11 +147,13 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         setIgAvailable(!!data.instagramAvailable && !isNativeApp());
         // Server brand existence implies the IG token is on the server side.
         // We expose only a boolean to the client.
-        if (data.brand?.igConnected) setIgConnected(true);
+        // Another restaurant typed in: its own state, so "Post to Instagram" never uses the previous one's link.
+        setIgConnected(!!data.brand?.igConnected);
       } catch {}
-    })();
+    }, 500);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [brandId, name, city]);
 
@@ -392,7 +395,8 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         if (navAny.canShare?.({ files: [file] })) {
           navAny
             .share({ files: [file], text, title: pack.dishName })
-            .catch(() => copyAndDownloadFallback(text));
+            // Closing the share sheet is not a failure: no download, no Instagram tab.
+            .catch((e: unknown) => { if ((e as { name?: string })?.name !== 'AbortError') copyAndDownloadFallback(text); });
           return;
         }
       } catch {}
@@ -503,10 +507,11 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
             <div>
-              <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
+              <label htmlFor="rv-name" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                 Restaurant name
               </label>
               <input
+                  id="rv-name"
                 type="text"
                 value={name}
                 maxLength={120}
@@ -517,10 +522,11 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               />
             </div>
             <div>
-              <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
+              <label htmlFor="rv-city" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                 City or area
               </label>
               <input
+                  id="rv-city"
                 type="text"
                 value={city}
                 maxLength={120}
@@ -531,10 +537,11 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               />
             </div>
             <div>
-              <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
+              <label htmlFor="rv-cuisine" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                 Cuisine <span className="opacity-75">(optional — Eve will infer)</span>
               </label>
               <input
+                  id="rv-cuisine"
                 type="text"
                 value={cuisine}
                 maxLength={40}
@@ -549,11 +556,12 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               </datalist>
             </div>
             <div>
-              <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
+              <label htmlFor="rv-voice" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                 Brand voice <span className="opacity-75">(optional)</span>
               </label>
               {/* Grows with its text (two lines at least), like Signature dishes: one line showed only a brand voice's first words. */}
               <textarea
+                  id="rv-voice"
                 rows={2}
                 value={voice}
                 maxLength={300}
@@ -566,10 +574,11 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
           </div>
 
           <div className="mt-4">
-            <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
+            <label htmlFor="rv-signature" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
               Signature dishes <span className="opacity-75">(optional)</span>
             </label>
             <textarea
+                  id="rv-signature"
               rows={2}
               value={signature}
               maxLength={400}
@@ -622,10 +631,11 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-1">
-                <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
+                <label htmlFor="rv-dish" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                   Dish name
                 </label>
                 <input
+                  id="rv-dish"
                   value={dishName}
                   maxLength={80}
                   onChange={(e) => setDishName(e.target.value)}
@@ -638,11 +648,12 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
+                <label htmlFor="rv-note" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
                   Tonight's note <span className="opacity-75">(optional)</span>
                 </label>
                 {/* Grows with its text (two lines at least): Eve's note is a sentence or two, and one line cut it off. */}
                 <textarea
+                  id="rv-note"
                   rows={2}
                   value={dishDescription}
                   maxLength={400}
@@ -768,8 +779,9 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
           <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Instagram */}
             <section className="rounded-3xl border border-white/10 bg-white/[0.04] backdrop-blur overflow-hidden animate-fade-in-up">
-              <header className="px-5 py-3 flex items-center justify-between border-b border-white/5">
-                <span className="text-xs tracking-wide text-eve-gold/80 italic font-serif">Instagram post</span>
+              {/* Wraps to two rows on a phone (label, then its buttons) instead of squeezing each onto two lines. */}
+              <header className="px-5 py-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-white/5">
+                <span className="whitespace-nowrap text-xs tracking-wide text-eve-gold/80 italic font-serif">Instagram post</span>
                 <div className="flex items-center gap-1">
                   <ReportContentButton
                     app="eve"
@@ -794,7 +806,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   <button
                     onClick={igConnected ? publishToInstagramAPI : openInstagramShare}
                     disabled={igPublishing}
-                    className="hit-44 relative px-3 py-1 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 hover:from-pink-500/30 hover:to-purple-500/30 border border-pink-400/40 text-xs font-bold tracking-wide uppercase text-pink-300 inline-flex items-center gap-1 disabled:opacity-50"
+                    className="hit-44 relative px-3 py-1 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 hover:from-pink-500/30 hover:to-purple-500/30 border border-pink-400/40 text-xs font-bold tracking-wide uppercase text-pink-300 inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
                     title={igConnected ? 'Post directly to Instagram' : 'Copy + open Instagram'}
                   >
                     {igPublishing ? (
