@@ -106,6 +106,8 @@ function OverflowMenu({ items }: { items: HeaderMenuItem[] }) {
         btn.current?.focus();
         return;
       }
+      // Tab walks on past the menu: close it, so it isn't left open behind the focus (a keyboard or TV remote walk).
+      if (e.key === 'Tab') return void setOpen(false);
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       const all = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^=menuitem]') ?? []);
       const i = all.indexOf(document.activeElement as HTMLElement);

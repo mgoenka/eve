@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION b4ea696 2026-12-12T18:00:41Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 7ddb744 2026-12-13T09:19:00Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
@@ -130,12 +130,12 @@ export function parseHit(raw: unknown, ownHost?: string): Hit | null {
   if (PLATFORMS.includes(v.p)) hit.p = v.p;
   if (FORMS.includes(v.f)) hit.f = v.f;
   // Starts with a letter: "__proto__" / "__name__" would be reserved Firestore field names (the write fails).
-  if (typeof v.tz === "string" && /^[A-Za-z][A-Za-z_]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(v.tz) && v.tz.length <= 40) hit.tz = v.tz;
+  if (typeof v.tz === "string" && /^[A-Za-z][A-Za-z_]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(v.tz) && v.tz.length <= 40 && !(v.tz in Object.prototype)) hit.tz = v.tz;
   if (hit.e === "open") hit.r = refBucket(typeof v.r === "string" && v.r.length <= 100 ? v.r : "", ownHost);
   if (typeof v.pg === "string" && /^[a-z0-9-]{0,30}$/.test(v.pg)) hit.pg = v.pg || "home";
   if (v.me === true || v.me === 1) hit.me = true;
   if (hit.e === "game" && typeof v.g === "string" && /^[a-f0-9]{16}$/.test(v.g)) hit.g = v.g;
-  if (hit.e === "use" && typeof v.k === "string" && FEATURE_RE.test(v.k)) hit.k = v.k;
+  if (hit.e === "use" && typeof v.k === "string" && FEATURE_RE.test(v.k) && !(v.k in Object.prototype)) hit.k = v.k;
   return hit;
 }
 
@@ -212,14 +212,20 @@ export function counterDocs(p: NonNullable<ReturnType<typeof plan>>, now: number
   };
 }
 
+/**
+ * A key's own value only: a bucket named "constructor" or "toString" (a forged tz/feature, or one stored before
+ * parseHit refused them) must not read Object.prototype's function and add up to "function Object() {…}1".
+ */
+const own = (o: Record<string, any>, k: string) => (Object.hasOwn(o, k) ? o[k] : undefined);
+
 /** Sum counter docs (a base doc and its shards): numbers add, nested maps merge, lastAt is the largest. */
 export function sumCounters(docs: Array<Record<string, any> | null | undefined>): Record<string, any> {
   const add = (into: Record<string, any>, from: Record<string, any>, top: boolean) => {
     for (const [k, v] of Object.entries(from ?? {})) {
       if (top && k === "lastAt") {
         if (typeof v === "number") into.lastAt = Math.max(into.lastAt ?? 0, v);
-      } else if (typeof v === "number") into[k] = (into[k] ?? 0) + v;
-      else if (v && typeof v === "object" && !Array.isArray(v)) into[k] = add(into[k] ?? {}, v, false);
+      } else if (typeof v === "number") into[k] = (own(into, k) ?? 0) + v;
+      else if (v && typeof v === "object" && !Array.isArray(v)) into[k] = add(own(into, k) ?? {}, v, false);
     }
     return into;
   };
@@ -235,8 +241,8 @@ export function createMemoryStore() {
   const games = new Set<string>();
   const add = (into: Record<string, any>, from: Record<string, any>) => {
     for (const [k, v] of Object.entries(from)) {
-      if (typeof v === "number") into[k] = (into[k] ?? 0) + v;
-      else into[k] = add(into[k] ?? {}, v);
+      if (typeof v === "number") into[k] = (own(into, k) ?? 0) + v;
+      else into[k] = add(own(into, k) ?? {}, v);
     }
     return into;
   };

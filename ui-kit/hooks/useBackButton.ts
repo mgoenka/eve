@@ -45,6 +45,18 @@ let armedUntil = 0;
 const stuck = new WeakSet<Element>();
 let teardown: (() => void) | null = null;
 
+/**
+ * Where our entry sits: the entry under it (its URL, and its index where the Navigation API says it). A real Back
+ * lands there; a route change made on top of our entry (a hash link inside a tab, location.hash = …) lands
+ * somewhere else, also with no mark in history.state, and must not be read as Back (Joy jumped to Chat).
+ */
+let baseHref = '';
+let baseIndex = -1;
+const navIndex = (): number => {
+  const i = (globalThis as { navigation?: { currentEntry?: { index?: unknown } | null } }).navigation?.currentEntry?.index;
+  return typeof i === 'number' && i >= 0 ? i : -1;
+};
+
 const ourEntry = (state: unknown): boolean => !!state && typeof state === 'object' && !!(state as Record<string, unknown>)[KEY];
 
 function shown(el: Element): boolean {
@@ -102,7 +114,7 @@ function hint(text: string) {
     el.style.cssText =
       'position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%);z-index:2147483000;' +
       'max-width:90vw;padding:10px 16px;border-radius:12px;border:1px solid rgba(245,197,66,.5);background:rgba(17,17,17,.94);' +
-      'color:#fff;font:600 14px/1.35 inherit;font-family:inherit;text-align:center;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.4)';
+      'color:#fff;font-weight:600;font-size:14px;line-height:1.35;font-family:inherit;text-align:center;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.4)';
     document.body.appendChild(el);
   }
   el.textContent = text;
@@ -118,7 +130,11 @@ function sync() {
   const need = needsEntry();
   const have = ourEntry(history.state);
   try {
-    if (need && !have) history.pushState({ ...((history.state as object | null) ?? {}), [KEY]: Date.now() }, '');
+    if (need && !have) {
+      baseHref = location.href;
+      baseIndex = navIndex();
+      history.pushState({ ...((history.state as object | null) ?? {}), [KEY]: Date.now() }, '');
+    }
     else if (!need && have) {
       // Nothing to go back to any more (closed with its own button, or home with a tap): take the entry off.
       skipNextPop = true;
@@ -169,8 +185,13 @@ function onPop(e: PopStateEvent) {
   }
   const was = lastHadEntry;
   lastHadEntry = nowOurs;
-  if (was && !nowOurs) handleBack(); // our entry came off: that was Back
-  else if (!was && nowOurs && !needsEntry()) {
+  if (was && !nowOurs) {
+    // Our entry came off. Back lands on the entry under it; a route change pushed on top of it lands past it (a higher
+    // index) or, where the Navigation API is missing, on another URL: the app's own router handles that one.
+    const i = navIndex();
+    const back = i >= 0 && baseIndex >= 0 ? i <= baseIndex : !baseHref || location.href === baseHref;
+    if (back) handleBack();
+  } else if (!was && nowOurs && !needsEntry()) {
     // Landed on an old entry of ours with nothing to close (a route changed under it): step past it.
     skipNextPop = true;
     try {
@@ -186,6 +207,12 @@ function onPop(e: PopStateEvent) {
 function install() {
   if (typeof window === 'undefined') return () => {};
   lastHadEntry = ourEntry(history.state);
+  // Reloaded on our entry (a reload keeps history.state): the entry under it is the one before.
+  if (lastHadEntry) {
+    const i = navIndex();
+    baseIndex = i > 0 ? i - 1 : -1;
+    baseHref = '';
+  }
   window.addEventListener('popstate', onPop);
   // Dialogs come and go without telling us: watch the page for them.
   const mo = new MutationObserver(schedule);
@@ -216,6 +243,27 @@ function install() {
     history.pushState = push;
     history.replaceState = replace;
   };
+}
+
+/** Tests (no React): install with these options; returns the uninstall function. */
+export function __installBackButtonForTests(opts: BackButtonOptions): () => void {
+  options = opts;
+  const off = install();
+  return () => {
+    off();
+    options = null;
+    baseHref = '';
+    baseIndex = -1;
+    skipNextPop = false;
+    queued = false;
+    armedUntil = 0;
+  };
+}
+
+/** Tests: change the options of an installed guard (what a re-render does). */
+export function __setBackButtonOptionsForTests(opts: BackButtonOptions): void {
+  options = opts;
+  schedule();
 }
 
 export function useBackButton(opts: BackButtonOptions): void {

@@ -1253,14 +1253,25 @@ export function createCredits(options: CreditsOptions) {
     if (!account || !account.startsWith('web:')) return { status: 403, body: { error: 'wrong_backup_code' } }; // counted
     attempt.release();
     if (!wallet || wallet.kind !== 'web') wallet = webWallet(randomBytes(24).toString('base64url'), clientIp(req));
-    const targetKey = await store.resolveAccount(account);
-    const group = await currentWeb(wallet);
+    let targetKey: string;
+    let group: Wallet;
     let out: { balance: number; moved: number; owner: boolean };
-    if (group.key === targetKey) {
-      const st = await store.getAccount(targetKey, now());
-      out = { balance: st?.balance ?? 0, moved: 0, owner: st?.owner === true };
-    } else {
-      out = await store.mergeAccounts(group.key, targetKey, `${app} (backup code)`, now());
+    try {
+      targetKey = await store.resolveAccount(account);
+      group = await currentWeb(wallet);
+      if (group.key === targetKey) {
+        const st = await store.getAccount(targetKey, now());
+        out = { balance: st?.balance ?? 0, moved: 0, owner: st?.owner === true };
+      } else {
+        out = await store.mergeAccounts(group.key, targetKey, `${app} (backup code)`, now());
+      }
+    } catch (err) {
+      // The code was already swapped for \`next\`, which this failed answer never shows: put the typed code back so
+      // the person can simply try again (else a storage hiccup here locked them out of their Sparks for good).
+      await store.setBackupCode(account, backupHash(entered), now()).catch((e) => console.error('[credits] backup code restore failed', (e as Error)?.message));
+      throw err;
+    }
+    if (group.key !== targetKey) {
       webLinks.set(group.key, { to: targetKey, until: Date.now() + 24 * 60 * 60_000 });
       webLinks.delete(wallet.key);
     }

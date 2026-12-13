@@ -47,8 +47,10 @@ export interface ScoreCardData {
   subline?: string;
   /** Leaderboard rows, already in the order to show (winner first). Up to 8 are drawn. */
   players?: ScoreCardPlayer[];
-  /** Suffix after numeric scores, e.g. "pts". */
+  /** Suffix after numeric scores, e.g. "pts" (common units turn singular for ±1 by themselves: "1 pt"). */
   scoreSuffix?: string;
+  /** The suffix for a score of ±1 when it isn't one of the common units, e.g. "bingo" for "bingos". */
+  scoreSuffixOne?: string;
   /** Up to 6 small stat tiles (two rows of 3 past 4), e.g. { label: 'Best spin', value: '$2,500', who: 'Mohit' }. */
   stats?: ScoreCardStat[];
   /** Emoji in the medal at the top. Default 🏆. */
@@ -106,23 +108,69 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, 
   return s;
 }
 
-function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+/**
+ * `text` cut to fit `maxWidth` with "…". Whole characters come off, never half an emoji (a lone surrogate draws as
+ * "�" on the shared card). Exported for tests.
+ */
+export function ellipsize(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
-  let t = text;
-  while (t.length > 1 && ctx.measureText(t + '\u2026').width > maxWidth) t = t.slice(0, -1);
-  return t + '\u2026';
+  const chars = Array.from(text);
+  while (chars.length > 1 && ctx.measureText(chars.join('') + '\u2026').width > maxWidth) chars.pop();
+  return chars.join('').trimEnd() + '\u2026';
 }
 
-function formatScore(score: number | string, suffix: string | undefined, progress: number): string {
+/** Smallest font for a stat tile's name ("MOST PATTERNS" → "Grandma Jo"): below this it read as a speck on a phone. */
+const WHO_MIN = { post: 24, story: 26 } as const;
+const STAT_GAP = 18;
+
+/** Each stat tile's width (1 row of up to 4, or 2 rows of 3 for 5–6). */
+function statTileWidth(i: number, count: number, rows: number, W: number, pad: number): number {
+  const perRow = rows === 2 ? 3 : count;
+  const r = Math.floor(i / perRow);
+  const inRow = r === rows - 1 ? count - r * perRow : perRow;
+  return (W - pad * 2 - STAT_GAP * (inRow - 1)) / inRow;
+}
+
+/**
+ * A stat tile's name in one line, or two when it doesn't fit at the smallest readable size: broken after a space or
+ * comma when there is one (else between whole characters), the second line cut with "…" by whole characters.
+ * Expects ctx.font set. Exported for tests.
+ */
+export function whoLines(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, text: string, maxWidth: number): string[] {
+  if (ctx.measureText(text).width <= maxWidth) return [text];
+  const chars = Array.from(text);
+  let cut = 0;
+  for (let i = 1; i <= chars.length; i++) {
+    if (ctx.measureText(chars.slice(0, i).join('').trimEnd()).width > maxWidth) break;
+    cut = i;
+  }
+  let at = cut;
+  for (let i = cut; i > 0; i--) if (/[\s,&/]/.test(chars[i - 1]!) || /\s/.test(chars[i] ?? '')) { at = i; break; }
+  if (at <= 0) at = Math.max(1, cut);
+  const first = chars.slice(0, at).join('').trimEnd();
+  const rest = chars.slice(at).join('').trimStart();
+  return rest ? [first, ellipsize(ctx, rest, maxWidth)] : [first];
+}
+
+function formatScore(score: number | string, suffix: string | undefined, progress: number, one?: string): string {
   if (typeof score === 'string') return score;
   const v = Math.round(score * easeOut(progress));
-  return v.toLocaleString() + (suffix ? ' ' + scoreUnit(suffix, v) : '');
+  return v.toLocaleString() + (suffix ? ' ' + scoreUnit(suffix, v, one) : '');
+}
+
+/** "1 pt", "12 pts", "Pending": a player's score as the card, its alt text and the share text say it. */
+export function scoreText(score: number | string, data: Pick<ScoreCardData, 'scoreSuffix' | 'scoreSuffixOne'>): string {
+  if (typeof score !== 'number') return String(score);
+  return score.toLocaleString() + (data.scoreSuffix ? ' ' + scoreUnit(data.scoreSuffix, score, data.scoreSuffixOne) : '');
 }
 
 /** "1 pt", "2 pts": the singular of the common score units when the value is ±1 (cards said "1 pts"). */
 const SINGULAR: Record<string, string> = { pts: 'pt', points: 'point', wins: 'win', rounds: 'round', games: 'game', words: 'word', clues: 'clue', stars: 'star', hands: 'hand', tricks: 'trick' };
-export function scoreUnit(suffix: string, value: number): string {
-  return Math.abs(value) === 1 ? (SINGULAR[suffix] ?? SINGULAR[suffix.toLowerCase()] ?? suffix) : suffix;
+export function scoreUnit(suffix: string, value: number, one?: string): string {
+  if (Math.abs(value) !== 1) return suffix;
+  if (one) return one;
+  const own = (k: string) => (Object.hasOwn(SINGULAR, k) ? SINGULAR[k] : undefined);
+  return own(suffix) ?? own(suffix.toLowerCase()) ?? suffix;
 }
 
 function drawQr(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number) {
@@ -333,10 +381,10 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
     // score
     ctx.textAlign = 'right';
     ctx.fillStyle = isWin ? accent : '#fafaf9';
-    const scoreText = formatScore(p.score, data.scoreSuffix, t === Infinity ? 1 : (t - start) / 1.1);
+    const scoreShown = formatScore(p.score, data.scoreSuffix, t === Infinity ? 1 : (t - start) / 1.1, data.scoreSuffixOne);
     ctx.font = `bold ${Math.round(rowH * 0.4)}px ${SANS}`;
-    const scoreW = ctx.measureText(scoreText).width;
-    ctx.fillText(scoreText, rx + rw - 32, mid + 2);
+    const scoreW = ctx.measureText(scoreShown).width;
+    ctx.fillText(scoreShown, rx + rw - 32, mid + 2);
     // name
     ctx.textAlign = 'left';
     const nameX = rx + (ranks ? 122 : 56);
@@ -381,14 +429,18 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
     const sa = t === Infinity ? 1 : easeOut((t - (0.9 + rows.length * 0.28)) / 0.5);
     ctx.globalAlpha = sa;
     const top = y + 30;
-    const gap = 18;
+    const gap = STAT_GAP;
     const perRow = statRows === 2 ? 3 : statList.length;
     const th = statTileH;
+    // A row whose name needs two lines at the smallest readable size moves value and label out a little to make room
+    // inside the same tile (growing the tiles would push leaderboard rows into "+ 2 more"); other rows stay as they were.
+    ctx.font = `700 ${WHO_MIN[format]}px ${SANS}`;
+    const wrapRows = new Set(statList.flatMap((st, i) => (st.who && ctx.measureText(st.who).width > statTileWidth(i, statList.length, statRows, W, pad) - 24 ? [Math.floor(i / perRow)] : [])));
     statList.forEach((s, i) => {
       const r = Math.floor(i / perRow);
-      const inRow = r === statRows - 1 ? statList.length - r * perRow : perRow;
+      const fy = wrapRows.has(r) ? { value: story ? 0.37 : 0.36, who: story ? 0.57 : 0.555, label: story ? 0.91 : 0.925 } : { value: 0.42, who: 0.64, label: 0.86 };
       const c = i - r * perRow;
-      const tw = (W - pad * 2 - gap * (inRow - 1)) / inRow;
+      const tw = statTileWidth(i, statList.length, statRows, W, pad);
       const tx = pad + c * (tw + gap);
       const ty = top + r * (th + 16);
       roundRect(ctx, tx, ty, tw, th, 22);
@@ -401,18 +453,19 @@ export function drawScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData
       }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
-      const valueY = ty + (s.who ? th * 0.42 : th * 0.52);
+      const valueY = ty + (s.who ? th * fy.value : th * 0.52);
       ctx.fillStyle = '#fafaf9';
       fitText(ctx, s.value, tw - 24, story ? 52 : 44, SANS, 'bold', 18);
       ctx.fillText(s.value, tx + tw / 2, valueY);
       if (s.who) {
         ctx.fillStyle = s.whoColor && isHex(s.whoColor) ? lighten(s.whoColor) : accent;
-        fitText(ctx, s.who, tw - 24, story ? 32 : 28, SANS, '700', 16);
-        ctx.fillText(ellipsize(ctx, s.who, tw - 24), tx + tw / 2, ty + th * 0.64);
+        const size = fitText(ctx, s.who, tw - 24, story ? 32 : 28, SANS, '700', WHO_MIN[format]);
+        const lines = whoLines(ctx, s.who, tw - 24);
+        lines.forEach((line, k) => ctx.fillText(line, tx + tw / 2, ty + th * fy.who + k * (size + 4)));
       }
       ctx.fillStyle = '#a1a1aa';
       fitText(ctx, s.label.toUpperCase(), tw - 24, 22, SANS, '600', 14);
-      ctx.fillText(s.label.toUpperCase(), tx + tw / 2, ty + (s.who ? th * 0.86 : th * 0.8));
+      ctx.fillText(s.label.toUpperCase(), tx + tw / 2, ty + (s.who ? th * fy.label : th * 0.8));
     });
     ctx.globalAlpha = 1;
   }

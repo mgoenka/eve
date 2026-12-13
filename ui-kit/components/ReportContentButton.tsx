@@ -77,7 +77,24 @@ export function ReportContentDialog({ open, onClose, app, kind, content, title =
     }
   };
 
-  const preview = snapshot.length > 180 ? snapshot.slice(0, 180).trimEnd() + '…' : snapshot;
+  // Whole characters (a UTF-16 cut could leave half an emoji, shown as "�").
+  const chars = Array.from(snapshot);
+  const preview = chars.length > 180 ? chars.slice(0, 180).join('').trimEnd() + '…' : snapshot;
+  // A radio group: arrow keys move the choice (and focus), and only the chosen one (or the first) is a Tab stop.
+  // No wrap-around: past the first / last option the key is left alone, so a TV remote's D-pad (which has no Tab)
+  // goes on to the note and Send instead of circling the options for ever.
+  const onReasonKey = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    // From the focused option (not state: a held key fires again before React re-renders).
+    const focused = (document.activeElement as HTMLElement | null)?.dataset?.reason;
+    const at = REPORT_REASONS.findIndex((r) => r.value === (focused ?? reason));
+    const next = REPORT_REASONS[at < 0 ? (step > 0 ? 0 : REPORT_REASONS.length - 1) : at + step];
+    if (!next) return;
+    e.preventDefault();
+    setReason(next.value);
+    (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-reason="${next.value}"]`)?.focus();
+  };
 
   return (
     <span onClick={stopClick} onKeyDown={stopKeys} className="contents">
@@ -103,8 +120,8 @@ export function ReportContentDialog({ open, onClose, app, kind, content, title =
         ) : null}
         <fieldset>
           <legend className="mb-2 text-sm font-semibold text-mg-text">What’s wrong with it?</legend>
-          <div role="radiogroup" aria-label="Reason" className="flex flex-col gap-1.5">
-            {REPORT_REASONS.map((r) => {
+          <div role="radiogroup" aria-label="Reason" className="flex flex-col gap-1.5" onKeyDown={onReasonKey}>
+            {REPORT_REASONS.map((r, i) => {
               const checked = reason === r.value;
               return (
                 <button
@@ -112,6 +129,8 @@ export function ReportContentDialog({ open, onClose, app, kind, content, title =
                   type="button"
                   role="radio"
                   aria-checked={checked}
+                  data-reason={r.value}
+                  tabIndex={checked || (reason === null && i === 0) ? 0 : -1}
                   onClick={() => setReason(r.value)}
                   className={cx(
                     'flex min-h-11 w-full items-start gap-3 rounded-mg border px-3 py-2 text-left transition-colors',

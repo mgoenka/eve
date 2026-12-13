@@ -47,8 +47,10 @@ export async function copyToClipboard(text: string, toastMessage: string | false
 
 /**
  * What the copy fallback puts on the clipboard: the text and the link (one line each, the way a phone's share sheet
- * sends both), the link alone when there is no text, the text alone when it already carries the link, else the text
- * and title. It used to copy only the link when one was given, so a desktop "Share result" lost the result itself.
+ * sends both), the link alone when there is no text, the text alone when it already carries the link. With no link:
+ * the title on its own first line, then the text (the text alone when it already names the title; the title alone
+ * when there is no text). It used to copy only the link when one was given, so a desktop "Share result" lost the
+ * result itself; and it used to paste the title after the text, so a text ending in a link came out as "…?s=share Day 1".
  */
 export function shareFallbackText(payload: ShareData, data: ShareData = payload): string {
   const text = payload.text?.trim();
@@ -57,7 +59,10 @@ export function shareFallbackText(payload: ShareData, data: ShareData = payload)
     if (text.includes(payload.url) || (data.url && text.includes(data.url))) return text;
     return `${text}\n${payload.url}`;
   }
-  return [payload.text, data.title].filter(Boolean).join(' ');
+  const title = (payload.title ?? data.title)?.trim();
+  if (!text) return title || '';
+  if (!title || text.toLowerCase().includes(title.toLowerCase())) return text;
+  return `${title}\n${text}`;
 }
 
 /**

@@ -108,9 +108,33 @@ export function makeRoomCode(themeWords: readonly string[] = [], digits = 2): st
 /** A room code as shown on screen: "comet42" → "Comet42". The code itself is unchanged. */
 export const displayRoomName = (code: string): string => capFirst(String(code ?? ''));
 
-/** A typed player name ready to save: spaces collapsed and trimmed, capped, first letter a capital. */
+/**
+ * Invisible characters a name never needs: zero-width spaces / joiners used as padding (U+200B, U+200C, U+2060,
+ * U+FEFF), bidi overrides that flip how the rest of a screen reads (U+202A–U+202E, U+2066–U+2069), and control
+ * characters. The emoji joiner U+200D stays ("👨‍👩‍👧").
+ */
+const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u2060\ufeff\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * The longest start of `text` that fits in `max` UTF-16 units (what inputs' maxLength and the servers count) without
+ * cutting a character in two: never half an emoji (a lone surrogate shows as "�"), and whole emoji sequences or
+ * accented letters where the browser can tell (Intl.Segmenter).
+ */
+export function fitLength(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const Seg = (Intl as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment(t: string): Iterable<{ segment: string }> } }).Segmenter;
+  const parts: Iterable<string> = Seg ? Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(text), (x) => x.segment) : Array.from(text);
+  let out = '';
+  for (const p of parts) {
+    if (out.length + p.length > max) break;
+    out += p;
+  }
+  return out;
+}
+
+/** A typed player name ready to save: invisible characters dropped, spaces collapsed and trimmed, capped (never mid-emoji), first letter a capital. */
 export function cleanPlayerName(raw: unknown, maxLength = 24): string {
-  return capFirst(String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLength));
+  return capFirst(fitLength(String(raw ?? '').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim(), maxLength).trimEnd());
 }
 
 /** The first item whose name matches (case-insensitive), or undefined. */

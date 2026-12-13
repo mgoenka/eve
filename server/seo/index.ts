@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION b4ea696 2026-12-12T18:00:42Z
+// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 7ddb744 2026-12-13T09:19:01Z
 // Link previews and crawl hygiene for the apps' Express servers (no dependencies).
 //   import { withPreview, isAssetMiss, safeRoomMap } from "./server/seo/index.ts";
 // - withPreview(html, { title, description, image, url }): the app's index.html with its <title>, meta
@@ -29,7 +29,14 @@ export function clean(s: unknown, max: number): string {
   if (typeof s !== "string") return "";
   // eslint-disable-next-line no-control-regex
   const t = s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-  return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
+  if (t.length <= max) return t;
+  // Cut by whole characters: slicing UTF-16 units could leave half an emoji ("�" in the chat preview).
+  let out = "";
+  for (const ch of t) {
+    if (out.length + ch.length > max - 1) break;
+    out += ch;
+  }
+  return out.trimEnd() + "…";
 }
 
 function setMeta(html: string, key: string, value: string): string {

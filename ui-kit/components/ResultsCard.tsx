@@ -1,7 +1,7 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import { useEffect, useRef, useState } from 'react';
 import type { ScoreCardData, ScoreCardFormat, ScoreCardPlayer } from '../utils/scoreCard';
-import { SCORE_CARD_SIZES, drawScoreCard, scoreCardAccent, scoreCardRowBoxes, scoreVideoDuration } from '../utils/scoreCard';
+import { SCORE_CARD_SIZES, drawScoreCard, scoreCardAccent, scoreCardRowBoxes, scoreText, scoreVideoDuration } from '../utils/scoreCard';
 import { cx } from '../utils/cx';
 import { reportToScorer } from '../utils/scorerFeed';
 import { trackGamePulse } from '../utils/pulse';
@@ -91,7 +91,7 @@ export function ResultsCard({ data, format = 'post', animate = true, report = tr
   const summary = [
     data.headline,
     data.subline,
-    ...(data.players || []).map((p, i) => `${data.marker === 'none' ? '' : placeText(places[i]!) + ' '}${p.name}${p.ai ? ' (AI)' : ''}: ${typeof p.score === 'number' ? p.score.toLocaleString() + (data.scoreSuffix ? ' ' + data.scoreSuffix : '') : p.score}${p.note ? ', ' + p.note : ''}`),
+    ...(data.players || []).map((p, i) => `${data.marker === 'none' ? '' : placeText(places[i]!) + ' '}${p.name}${p.ai ? ' (AI)' : ''}: ${scoreText(p.score, data)}${p.note ? ', ' + p.note : ''}`),
     ...(data.stats || []).map((s) => `${s.label}: ${s.value}${s.who ? ' (' + s.who + ')' : ''}`),
   ].filter(Boolean).join('. ');
 

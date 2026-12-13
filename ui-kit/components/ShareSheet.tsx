@@ -166,16 +166,16 @@ export function ShareSheet({ open, onClose, data, text, title = 'Share your scor
 
   return (
     <Modal open={open} onClose={onClose} title={title} size="md" bodyClassName="space-y-4">
-      <div className="flex justify-center gap-2" role="radiogroup" aria-label="Image size">
+      {/* Two toggle buttons (aria-pressed): a radiogroup promised arrow keys it never handled. 44 px tall (TV, touch). */}
+      <div className="flex justify-center gap-2" role="group" aria-label="Image size">
         {(['post', 'story'] as const).map((f) => (
           <button
             key={f}
             type="button"
-            role="radio"
-            aria-checked={format === f}
+            aria-pressed={format === f}
             onClick={() => setFormat(f)}
             className={
-              'rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ' +
+              'min-h-11 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ' +
               (format === f ? 'bg-mg-gold text-mg-on-gold' : 'bg-mg-surface-2 text-mg-text-2 hover:bg-mg-surface-3')
             }
           >
@@ -223,7 +223,7 @@ export function ShareSheet({ open, onClose, data, text, title = 'Share your scor
       </div>
       {canVideo && (
         <div className="text-center">
-          <button type="button" onClick={saveImage} disabled={!png || busy !== null} className="inline-flex items-center gap-1.5 text-sm text-mg-muted underline-offset-4 hover:text-mg-text hover:underline disabled:opacity-50">
+          <button type="button" onClick={saveImage} disabled={!png || busy !== null} className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm text-mg-muted underline-offset-4 hover:text-mg-text hover:underline disabled:opacity-50">
             <DownloadIcon size={16} /> Save image
           </button>
         </div>

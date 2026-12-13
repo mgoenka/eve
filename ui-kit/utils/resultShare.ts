@@ -12,7 +12,7 @@
  * The bigger ShareSheet (post / story / video) stays as it is; this is for a single "Share result" button.
  */
 import type { ScoreCardData } from './scoreCard';
-import { renderScoreCardPng, scoreUnit } from './scoreCard';
+import { renderScoreCardPng, scoreText } from './scoreCard';
 import { placeMark, placesOf } from './places';
 import { shareOrCopy, tagShareText, tagShareUrl, type ShareResult } from './share';
 import { trackPulse } from './pulse';
@@ -24,9 +24,6 @@ export interface ResultShareTextOptions {
   noUrl?: boolean;
 }
 
-const scoreOf = (score: number | string, suffix: string | undefined) =>
-  typeof score === 'number' ? score.toLocaleString() + (suffix ? ' ' + scoreUnit(suffix, score) : '') : String(score);
-
 /** The result as plain text: headline, places (🥇 🥈 🥉 #4, ties share), stats, the challenge and the link. */
 export function resultShareText(data: ScoreCardData, opts: ResultShareTextOptions = {}): string {
   const max = Math.max(1, Math.min(12, Math.trunc(opts.maxRows ?? 5)));
@@ -35,7 +32,7 @@ export function resultShareText(data: ScoreCardData, opts: ResultShareTextOption
   const ranks = data.marker !== 'none';
   const lines: string[] = [[`${data.emoji || '🏆'} ${data.headline}`.trim(), data.subline].filter(Boolean).join(' · ')];
   rows.slice(0, max).forEach((p, i) => {
-    lines.push(`${ranks ? placeMark(places[i]!) + ' ' : ''}${p.name}${p.ai ? ' (AI)' : ''} ${scoreOf(p.score, data.scoreSuffix)}`.trim());
+    lines.push(`${ranks ? placeMark(places[i]!) + ' ' : ''}${p.name}${p.ai ? ' (AI)' : ''} ${scoreText(p.score, data)}`.trim());
   });
   if (rows.length > max) lines.push(`+ ${rows.length - max} more`);
   for (const s of (data.stats ?? []).slice(0, 3)) lines.push(`${s.label}: ${s.value}${s.who ? ` (${s.who})` : ''}`);

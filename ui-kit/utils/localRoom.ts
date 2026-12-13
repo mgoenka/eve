@@ -302,6 +302,8 @@ export class LocalClientSocket {
   private manager = new Emitter();
   private link: Link | null = null;
   private acks = new Map<number, Listener>();
+  /** Ack ids sent on the current link: a reply to them can only come on that link, so they go when it closes. */
+  private sentAcks = new Set<number>();
   private nextAck = 1;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -330,8 +332,10 @@ export class LocalClientSocket {
       this.acks.set(k, args.pop() as Listener);
     }
     const data = JSON.stringify({ t: 'ev', ev, a: args, ...(k ? { k } : {}) } satisfies Frame);
-    if (this.connected && this.link) this.link.send(data);
-    else this.sendBuffer.push(data);
+    if (this.connected && this.link) {
+      this.link.send(data);
+      if (k) this.sentAcks.add(k);
+    } else this.sendBuffer.push(data);
     return this;
   }
 
@@ -342,7 +346,14 @@ export class LocalClientSocket {
         const cb = typeof args[args.length - 1] === 'function' ? (args.pop() as Listener) : null;
         if (!cb) return this.emit(ev, ...args);
         let done = false;
-        const timer = setTimeout(() => { if (!done) { done = true; cb(new Error('operation has timed out')); } }, ms);
+        const k = this.nextAck; // the id the emit below takes: a reply after the timeout has nobody to call
+        const timer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          this.acks.delete(k);
+          this.sentAcks.delete(k);
+          cb(new Error('operation has timed out'));
+        }, ms);
         return this.emit(ev, ...args, (...res: unknown[]) => { if (done) return; done = true; clearTimeout(timer); cb(null, ...res); });
       },
     };
@@ -397,7 +408,11 @@ export class LocalClientSocket {
         const reconnect = this.everConnected;
         this.everConnected = true;
         this.attempt = 0;
-        for (const d of this.sendBuffer.splice(0)) link!.send(d);
+        for (const d of this.sendBuffer.splice(0)) {
+          link!.send(d);
+          const k = (parse(d) as { k?: unknown } | null)?.k;
+          if (typeof k === 'number') this.sentAcks.add(k);
+        }
         // Keep-alive: ping the room; a room that stopped answering (host tab closed, out of range) is dropped and redialed.
         beat = setInterval(() => {
           if (this.link !== link) { clearInterval(beat); return; }
@@ -414,6 +429,7 @@ export class LocalClientSocket {
       } else if (f.t === 'ack' && typeof f.k === 'number') {
         const cb = this.acks.get(f.k);
         this.acks.delete(f.k);
+        this.sentAcks.delete(f.k);
         if (cb && Array.isArray(f.a)) { try { cb(...f.a); } catch (e) { console.error(e); } }
       } else if (f.t === 'bye') {
         link!.close();
@@ -424,6 +440,10 @@ export class LocalClientSocket {
       clearInterval(beat);
       if (this.link !== link) return;
       this.link = null;
+      // Replies that can't come any more (the room's side of this connection is gone): every emit with a lost ack
+      // used to stay in the map for good (timeout() answers its caller, but left the entry behind).
+      for (const k of this.sentAcks) this.acks.delete(k);
+      this.sentAcks.clear();
       if (this.connected) {
         this.connected = false;
         this.events.fire('disconnect', 'transport close');

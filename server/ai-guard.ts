@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/ai-guard. Do not edit here. VERSION b4ea696 2026-12-12T18:00:42Z
+// Synced from app-platform/server-kit/ai-guard. Do not edit here. VERSION 7ddb744 2026-12-13T09:19:01Z
 /**
  * ai-guard: keeps an app responsive when Gemini is overloaded or the project quota is used up.
  *
@@ -361,6 +361,12 @@ export const withAiFixtures = <T>(fn: () => T): T => fixtureScope.run(true, fn);
 export function aiFixturesActive(): boolean {
   return fixtureScope.getStore() === true || aiEnvMode() === 'fixture';
 }
+/**
+ * A cache key for an AI answer, kept apart in test mode: `cache.get(aiCacheKey(key))` / `cache.set(aiCacheKey(key), v)`.
+ * On Cloud Run anyone can ask for test mode (header x-mg-ai-test: 1), so a fixture answer cached under the plain key
+ * would be served to real players for the cache's lifetime (round 7: Faceoff's answer-match cache).
+ */
+export const aiCacheKey = (key: string): string => (aiFixturesActive() ? `fixture\u0000${key}` : key);
 // For server/credits (synced separately, so no import): a fixture answer cost nothing, so it charges no Sparks
 // and never answers 402 (credits.run reads this hook).
 (globalThis as Record<symbol, unknown>)[Symbol.for('mg.aiFixtures.active')] = aiFixturesActive;

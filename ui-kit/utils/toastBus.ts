@@ -23,6 +23,20 @@ export interface ToastItem extends ToastOptions {
   duration: number;
 }
 
+/**
+ * The list after `item` is shown: it replaces a toast with its id, else joins at the end. Over `max`, the oldest
+ * toast that goes away by itself leaves first: one that stays until dismissed ("Update available · Reload") is not
+ * pushed out by a burst of quick ones. (ToastProvider; tests.)
+ */
+export function fitToasts(list: readonly ToastItem[], item: ToastItem, max: number): ToastItem[] {
+  const next = [...list.filter((x) => x.id !== item.id), item];
+  while (next.length > Math.max(1, max)) {
+    const i = next.findIndex((x, j) => j < next.length - 1 && x.duration > 0);
+    next.splice(i >= 0 ? i : 0, 1);
+  }
+  return next;
+}
+
 type Handler = (t: ToastItem) => void;
 let handler: Handler | null = null;
 let dismissHandler: ((id: string) => void) | null = null;

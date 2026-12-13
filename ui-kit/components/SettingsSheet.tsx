@@ -1,7 +1,7 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import type { ReactNode } from 'react';
 import { useSettings } from '../hooks/useSettings';
-import { haptic } from '../utils/haptics';
+import { haptic, hapticsSettingEnabled } from '../utils/haptics';
 import { Modal } from './Modal';
 import { Switch } from './Switch';
 import { LocalAiSetting } from './LocalAiSetting';
@@ -14,7 +14,8 @@ export interface SettingsSheetProps {
   title?: ReactNode;
   /**
    * Hide toggles that don't apply (e.g. no sounds in the app). Shown by default; onDeviceAi only in apps with AI
-   * features (true forces it). Opt-in (shown only with true): largeText ("Bigger text", for apps whose screens were
+   * features (true forces it); haptics only in apps that vibrate (true, or enableHapticsSetting() from utils/haptics:
+   * a switch in an app that never vibrates did nothing). Opt-in (shown only with true): largeText ("Bigger text", for apps whose screens were
    * checked at 112.5%) and colorBlind ("Colour-blind friendly colours", for apps that take their player colours from
    * utils/playerColors.ts).
    */
@@ -37,7 +38,7 @@ export function SettingsSheet({ open, onClose, title = 'Settings', show = {}, ch
         {show.sound !== false ? (
           <Switch label="Sound effects" checked={sound ? sound.on : s.sound} onChange={(v) => (sound ? sound.onChange(v) : set({ sound: v }))} />
         ) : null}
-        {show.haptics !== false ? (
+        {show.haptics === true || (show.haptics !== false && hapticsSettingEnabled()) ? (
           <Switch
             label="Haptics"
             description={vibrateSupported ? 'Vibrate on taps and results' : 'Not supported on this device'}

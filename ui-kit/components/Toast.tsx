@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cx } from '../utils/cx';
-import { bindToastHandlers, dismissToast, showToast } from '../utils/toastBus';
+import { bindToastHandlers, dismissToast, fitToasts, showToast } from '../utils/toastBus';
 import type { ToastItem, ToastOptions, ToastTone } from '../utils/toastBus';
 import { AlertIcon, CheckIcon, CloseIcon, InfoIcon } from './icons';
 import { withMojoMark } from './Mojo';
@@ -65,15 +65,27 @@ export function ToastProvider({ children, position = 'bottom', max = 3 }: ToastP
 
   const show = useCallback(
     (item: ToastItem) => {
-      setItems((list) => {
-        const without = list.filter((x) => x.id !== item.id);
-        return [...without, item].slice(-max);
-      });
+      setItems((list) => fitToasts(list, item, max));
       const prev = timers.current.get(item.id);
       if (prev) clearTimeout(prev);
+      timers.current.delete(item.id);
       if (item.duration > 0) timers.current.set(item.id, setTimeout(() => dismiss(item.id), item.duration));
     },
     [dismiss, max],
+  );
+  // A pointer on a toast, or focus in it (its Undo / Reload button), holds it: an Undo that vanishes while you reach
+  // for it, or while a screen reader reads it, is no Undo. Leaving starts its time again (at least 2 s).
+  const hold = useCallback((id: string) => {
+    const t = timers.current.get(id);
+    if (t) clearTimeout(t);
+    timers.current.delete(id);
+  }, []);
+  const release = useCallback(
+    (item: ToastItem) => {
+      if (item.duration <= 0 || timers.current.has(item.id)) return;
+      timers.current.set(item.id, setTimeout(() => dismiss(item.id), Math.max(2000, Math.min(item.duration, 4000))));
+    },
+    [dismiss],
   );
 
   useEffect(() => bindToastHandlers(show, dismiss), [show, dismiss]);
@@ -99,6 +111,10 @@ export function ToastProvider({ children, position = 'bottom', max = 3 }: ToastP
               <div
                 key={t.id}
                 role={t.tone === 'error' ? 'alert' : 'status'}
+                onPointerEnter={() => hold(t.id)}
+                onPointerLeave={(e) => { if (!e.currentTarget.contains(document.activeElement)) release(t); }}
+                onFocus={() => hold(t.id)}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) release(t); }}
                 className={cx(
                   'pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-mg border bg-mg-elevated/95 px-4 py-3 text-sm text-mg-text shadow-mg-card backdrop-blur-md animate-mg-pop',
                   toneStyles[t.tone].box,

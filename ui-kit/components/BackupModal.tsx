@@ -72,6 +72,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
   const [joining, setJoining] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [restore, setRestore] = useState('');
+  const [restoring, setRestoring] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [busyFile, setBusyFile] = useState(false);
   const [askUnlink, setAskUnlink] = useState(false);
@@ -91,11 +92,13 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
       setUnlinked(false);
     }
   }, [open]);
+  // The countdown ticks only while the screen is open (a closed modal re-rendered every second for 10 minutes).
   useEffect(() => {
-    if (!link) return;
+    if (!link || !open) return;
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [link]);
+  }, [link, open]);
   const left = link ? Math.max(0, Math.round((link.expiresAt - now) / 1000)) : 0;
   useEffect(() => {
     if (link && left === 0) setLink(null);
@@ -178,6 +181,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
     }
     if (busy.current) return;
     busy.current = true;
+    setRestoring(true);
     try {
       if (!(await backup.switchKey(restore))) {
         error('No backup has that key. Check it and try again.');
@@ -189,6 +193,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
       error(e instanceof BackupMessageError ? e.message : "Couldn't reach the cloud. Check the connection and try again.");
     } finally {
       busy.current = false;
+      setRestoring(false);
     }
   };
 
@@ -310,7 +315,7 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
               )}
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void doRestore(); }}>
                 <input value={restore} onChange={(e) => setRestore(e.target.value)} placeholder="Paste a recovery key" aria-label="Recovery key to restore" className={`${inputClass} font-mono text-sm`} autoComplete="off" spellCheck={false} />
-                <button type="submit" className={`${quietButton} shrink-0`} disabled={!restore.trim()}>Restore <KeyIcon size={15} /></button>
+                <button type="submit" className={`${quietButton} shrink-0`} disabled={restoring || !restore.trim()} aria-busy={restoring || undefined}>{restoring ? 'Restoring' : 'Restore'} <KeyIcon size={15} /></button>
               </form>
             </section>
           </>

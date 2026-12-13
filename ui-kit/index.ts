@@ -97,7 +97,7 @@ export type { SearchSuggestionsProps } from './components/SearchSuggestions';
 export type { ResultsCardProps } from './components/ResultsCard';
 export { SCORER_FEED_URL, reportToScorer } from './utils/scorerFeed';
 export { trackPulse, trackGamePulse, gameFingerprint } from './utils/pulse';
-export { scoreCardAccent, scoreCardRowBoxes, showsPlayFooter } from './utils/scoreCard';
+export { scoreCardAccent, scoreCardRowBoxes, scoreText, scoreUnit, showsPlayFooter } from './utils/scoreCard';
 export { phoneTitle } from './utils/headerTitle';
 export type { QRCodeProps } from './components/QRCode';
 // Static QRCode (pulls the encoder into the importing chunk): import { QRCode } from './ui-kit/components/QRCode'
@@ -134,7 +134,7 @@ export { getSettings, setSettings, DEFAULT_SETTINGS, SETTINGS_KEY } from './util
 export type { MgSettings } from './utils/settingsStore';
 export { showToast, dismissToast } from './utils/toastBus';
 export type { ToastOptions, ToastTone } from './utils/toastBus';
-export { haptic, haptics } from './utils/haptics';
+export { enableHapticsSetting, haptic, haptics, hapticsSettingEnabled } from './utils/haptics';
 export { shareOrCopy, copyToClipboard, tagShareUrl, tagShareText } from './utils/share';
 export type { ShareData, ShareResult } from './utils/share';
 export type { ScoreCardData, ScoreCardPlayer, ScoreCardStat, ScoreCardFormat } from './utils/scoreCard';
@@ -178,7 +178,7 @@ export {
 export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, NativePermission, NativeDailyReminder, NotificationOpenDetail } from './utils/nativeShell';
 export { parseJoinCode, roomJoinUrl, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
-export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, findByName, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
+export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, fitLength, findByName, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
 export { useBackButton, handleBack as backButtonPress, topLayer } from './hooks/useBackButton';
 export type { BackButtonOptions } from './hooks/useBackButton';
 export { useCapTyped } from './hooks/useCapTyped';
@@ -238,3 +238,4 @@ export type { SyncRecord, BackupFile } from './utils/backupProtocol';
 // Mojo: the play currency of every game. Sign Ɱ (U+2C6E) everywhere, on screen and in plain text.
 export { Mojo, MojoSign, MojoText, withMojoMark } from './components/Mojo';
 export { MOJO_NAME, MOJO_SYMBOL, MOJO_FONT_STACK, MOJO_LEGACY_SYMBOL, MOJO_RULE_LINE, formatMojo, mojoWords, mojoSpoken, withMojoSymbol, splitMojoSign, splitMojoAmounts, mojoRuleSection, type MojoFormatOptions, type MojoMarkWeight } from './utils/mojo';
+export { isAdultTheme, adultThemeRule, adultThemeSafety, ADULT_SAFETY_SETTINGS, ADULT_THEME_LABEL } from './utils/adultTheme';

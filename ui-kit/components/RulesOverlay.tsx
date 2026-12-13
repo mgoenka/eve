@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { COPYRIGHT, PRIVACY_URL, TERMS_URL } from '../utils/constants';
 import { isNativeApp } from '../utils/native';
+import { footerLinkClass, lastUpdatedText } from './AppFooter';
 import { DownloadIcon } from './icons';
 import { IconButton } from './IconButton';
 import { Modal } from './Modal';
@@ -36,13 +37,6 @@ export interface RulesOverlayProps {
   downloadable?: boolean;
   /** Last updated / © Mohit's Creations / Privacy Policy footer. Default true. */
   showFooter?: boolean;
-}
-
-function lastUpdated(): string {
-  if (isNativeApp()) return '';
-  const d = new Date(document.lastModified);
-  if (Number.isNaN(d.getTime())) return '';
-  return 'Last Updated: ' + d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
 /** Print the already-rendered rules (cloned DOM, no HTML strings) in a hidden iframe so the user can save a PDF. */
@@ -128,11 +122,14 @@ export function RulesOverlay({ open = true, onClose, appName, sections = [], chi
       footer={
         showFooter ? (
           <div className="flex flex-col items-center gap-1 text-center text-[10px] text-mg-muted sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-2 sm:text-left">
-            {!isNativeApp() ? <span className="sm:justify-self-start">{lastUpdated()}</span> : <span className="sm:justify-self-start" aria-hidden="true" />}
+            {/* The same bar as the kit's AppFooter (one footer everywhere): its build-time "Last Updated" (the page's
+                Last-Modified is often just now on a server-rendered page) and its links with 44 px tap areas. */}
+            <span className="sm:justify-self-start">{!isNativeApp() ? lastUpdatedText() : null}</span>
             <span className="sm:justify-self-center">© {new Date().getFullYear()} {COPYRIGHT}</span>
-            <span className="flex gap-3 sm:justify-self-end">
-              <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="text-mg-muted underline-offset-2 hover:text-mg-text hover:underline">Privacy Policy</a>
-              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-mg-muted underline-offset-2 hover:text-mg-text hover:underline">Terms</a>
+            <span className="flex items-center gap-2 sm:justify-self-end">
+              <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className={footerLinkClass}>Privacy Policy</a>
+              <span aria-hidden="true">·</span>
+              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className={footerLinkClass}>Terms</a>
             </span>
           </div>
         ) : undefined

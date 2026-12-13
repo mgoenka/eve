@@ -4,7 +4,7 @@
  *  - network: rooms hosted on the same network (GET /api/open-rooms; server-kit/open-rooms);
  *  - recent: rooms this device was in during the last day (utils/recentRooms.ts) that are still open, any network;
  *  - nearby: rooms nearby Android phones offer with no internet (utils/nearby.ts browseNearby; the Android app only).
- * watchOpenRooms keeps that list fresh every 15 s while the page is visible; components/OpenRooms.tsx shows it.
+ * watchOpenRooms keeps that list fresh every 15 s while the page is visible (every minute after 10 idle minutes); components/OpenRooms.tsx shows it.
  */
 import { roomCodeKey } from './names';
 import { browseNearby, type NearbyRoomSeen } from './nearby';
@@ -28,6 +28,12 @@ export const OPEN_ROOMS_ROWS_MAX = 10;
 export const OPEN_ROOMS_REFRESH_MS = 15_000;
 /** How long each nearby look lasts (the Android shell scans for this long, then rests until the next refresh). */
 export const OPEN_ROOMS_NEARBY_MS = 8_000;
+/**
+ * A screen left open with nobody touching it (a TV on the join screen all night) asks only every minute after this
+ * long, instead of every 15 s; a tap, key or scroll brings the 15 s back at once. Cost: one request per screen.
+ */
+export const OPEN_ROOMS_IDLE_AFTER_MS = 10 * 60_000;
+export const OPEN_ROOMS_IDLE_EVERY_MS = 60_000;
 
 /** Short words for a row's tag. */
 export const OPEN_ROOM_TAGS: Record<OpenRoomSource, string> = { network: 'On your Wi-Fi', nearby: 'Nearby', recent: 'You were here' };
@@ -41,7 +47,7 @@ export function parseServerRooms(v: unknown): ServerRoom[] {
     const x = r as { code?: unknown; players?: unknown; label?: unknown };
     if (typeof x.code !== 'string' || !x.code || roomCodeKey(x.code) !== x.code) continue;
     const players = typeof x.players === 'number' && Number.isFinite(x.players) && x.players > 0 ? Math.floor(x.players) : 0;
-    const label = typeof x.label === 'string' ? x.label.replace(/[\u0000-\u001f\u007f<>]+/g, ' ').trim().slice(0, 40) : '';
+    const label = typeof x.label === 'string' ? Array.from(x.label.replace(/[\u0000-\u001f\u007f<>]+/g, ' ').trim()).slice(0, 40).join('').trim() : '';
     out.push(label ? { code: x.code, players, label } : { code: x.code, players });
   }
   return out;
@@ -98,6 +104,8 @@ export interface WatchOpenRoomsOptions {
   intervalMs?: number;
   /** Tests. */
   fetch?: typeof fetch;
+  /** Clock (tests). */
+  now?: () => number;
 }
 
 /**
@@ -121,6 +129,14 @@ export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
   let browseTimer: ReturnType<typeof setTimeout> | undefined;
   let ctl: AbortController | null = null;
   let rows: OpenRoomRow[] = [];
+  const now = opts.now ?? Date.now;
+  let touchedAt = now();
+  let askedAt = -Infinity;
+  const onInput = () => {
+    const wasIdle = now() - touchedAt >= OPEN_ROOMS_IDLE_AFTER_MS;
+    touchedAt = now();
+    if (wasIdle) tick(); // back from idle: fresh rows now, not at the next minute
+  };
 
   const publish = () => {
     if (stopped) return;
@@ -169,11 +185,14 @@ export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
 
   const tick = () => {
     if (stopped || !visible()) return;
+    const t = now();
+    if (t - touchedAt >= OPEN_ROOMS_IDLE_AFTER_MS && t - askedAt < OPEN_ROOMS_IDLE_EVERY_MS - 500) return;
+    askedAt = t;
     void ask();
     look();
   };
   const onVisibility = () => {
-    if (visible()) tick();
+    if (visible()) (touchedAt = now()), tick();
     else endLook(); // no scanning behind a hidden page
   };
   tick();
@@ -181,6 +200,8 @@ export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
   doc?.addEventListener?.('visibilitychange', onVisibility);
   win?.addEventListener('online', tick);
   win?.addEventListener('offline', tick);
+  const INPUT = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+  for (const e of INPUT) win?.addEventListener(e, onInput, { passive: true, capture: true });
   return () => {
     stopped = true;
     clearInterval(timer);
@@ -189,5 +210,6 @@ export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
     doc?.removeEventListener?.('visibilitychange', onVisibility);
     win?.removeEventListener('online', tick);
     win?.removeEventListener('offline', tick);
+    for (const e of INPUT) win?.removeEventListener(e, onInput, { capture: true });
   };
 }

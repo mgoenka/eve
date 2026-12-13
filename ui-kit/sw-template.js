@@ -7,6 +7,7 @@
  *    cache in the background. A deploy is picked up immediately on a quick network; the app opens offline.
  *    Only navigations to the app shell ('/', '/index.html' and extensionless SPA routes) refresh the cached shell;
  *    a navigation to a separate page such as /pitch.html is network-first under its own URL and never replaces it.
+ *    A 5xx answer counts as no answer when a shell is cached (the cached app opens, not the error page).
  *    A navigation with a query string (a shared ?join= / ?t= link, whose page the server gives that link's title and
  *    preview tags) is served as usual but never stored as the shell, so later visits don't open with its title.
  *  - The stale-while-revalidate cache is trimmed to the newest MAX_RUNTIME_ENTRIES files (every distinct URL, query
@@ -105,12 +106,15 @@ async function networkFirstNavigation(event, request) {
   const slow = new Promise((resolve) => { timer = setTimeout(resolve, NAV_TIMEOUT_MS); });
   const first = await Promise.race([network.then((r) => ({ r }), (e) => ({ e })), slow.then(() => null)]);
   clearTimeout(timer);
-  if (first && 'r' in first) return first.r;
+  // A server error (a 502/503 while Cloud Run starts or is out of instances) is no better than no network: the
+  // cached app opens instead of the error page. Other answers (404 included) are the server's to give.
+  if (first && 'r' in first && first.r.status < 500) return first.r;
   const cached = (await caches.match(SHELL_URL)) || (await caches.match('/'));
   if (cached) {
     if (!first) event.waitUntil(network.catch(() => {})); // slow: keep refreshing the cache after answering
     return cached;
   }
+  if (first && 'r' in first) return first.r; // nothing cached: the server's own error page
   // Nothing cached yet (first visit): wait for the network, however slow.
   return network;
 }
