@@ -26,3 +26,10 @@ test('previewDay is the calendar date, whatever the server time zone', () => {
   assert.equal(previewDay('2026-02-30'), '');
   assert.equal(previewDay(42), '');
 });
+
+test('long names are cut on whole characters, never through an emoji', () => {
+  const name = 'a'.repeat(119) + '🍣 bar';
+  const d = sharedEveningPreview(enc({ city: 'Austin', stops: [{ name }] }))?.description ?? '';
+  assert.equal(d, `${'a'.repeat(119)}🍣. Planned by Eve.`);
+  assert.ok(!d.includes('�') && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(d));
+});

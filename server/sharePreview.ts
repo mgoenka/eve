@@ -13,14 +13,17 @@ export function previewDay(iso: unknown): string {
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
+/** Cut to whole characters so an emoji is never split into a broken "\uFFFD" in a link preview. */
+const clip = (s: string, n: number) => Array.from(s).slice(0, n).join('');
+
 export function sharedEveningPreview(raw: string): { title: string; description: string } | null {
   if (!raw || raw.length > 12_000) return null;
   try {
     const e = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    const cityName = typeof e?.city === 'string' ? e.city.split(',')[0].trim().slice(0, 80) : '';
+    const cityName = typeof e?.city === 'string' ? clip(e.city.split(',')[0].trim(), 80) : '';
     const list: any[] = Array.isArray(e?.stops) ? e.stops : [];
     const stops: string[] = list
-      .map((s: any) => (typeof s?.name === 'string' ? s.name.trim().slice(0, 120) : ''))
+      .map((s: any) => (typeof s?.name === 'string' ? clip(s.name.trim(), 120) : ''))
       .filter(Boolean)
       .slice(0, 6);
     if (!cityName || !stops.length) return null;
