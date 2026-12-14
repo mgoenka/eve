@@ -17,7 +17,13 @@ export function tagShareUrl(url: string, via: 'share' | 'qr' = 'share'): string 
   }
 }
 
-/** tagShareUrl for every one of our links inside a piece of text. */
+/**
+ * tagShareUrl for every one of our links inside a piece of text. Punctuation that ends the sentence stays outside
+ * the link ("Play at https://bingo.mohitgoenka.com/daily." used to become ".../daily.?s=share", a page that isn't there).
+ */
 export function tagShareText(text: string, via: 'share' | 'qr' = 'share'): string {
-  return text.replace(/https:\/\/[^\s"'<>]+/g, (u) => tagShareUrl(u, via));
+  return text.replace(/https:\/\/[^\s"'<>]+/g, (raw) => {
+    const tail = /[.,!?;:)\]]+$/.exec(raw)?.[0] ?? '';
+    return tagShareUrl(raw.slice(0, raw.length - tail.length), via) + tail;
+  });
 }

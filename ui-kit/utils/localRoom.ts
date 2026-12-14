@@ -387,7 +387,9 @@ export class LocalClientSocket {
     if (!this.active || this.link) return;
     let link: Link | null = null;
     try { link = await this.dial(); } catch { link = null; }
-    if (!this.active) { link?.close(); return; }
+    // disconnect() then connect() while a dial was out starts a second one: the one that lands second is closed (it
+    // used to replace the first, which then stayed open with nobody listening until the room's watchdog let it go).
+    if (!this.active || this.link) { link?.close(); return; }
     if (!link) { this.retry(); return; }
     this.link = link;
     let welcomed = false;

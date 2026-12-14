@@ -196,7 +196,7 @@ export function Modal({
         {hasHeader ? (
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-mg-border-subtle px-4 py-3 sm:px-6 sm:py-4">
             <div className="min-w-0 pt-1.5">
-              {title ? <h2 id={titleId} className={cx('font-display text-lg font-extrabold leading-tight', titleClassName)}>{title}</h2> : null}
+              {title ? <h2 id={titleId} className={cx('font-display text-lg font-extrabold leading-tight [overflow-wrap:anywhere]', titleClassName)}>{title}</h2> : null}
               {description ? <p id={descId} className="mt-1 text-sm text-mg-muted">{description}</p> : null}
             </div>
             <div className="flex shrink-0 items-center gap-2">

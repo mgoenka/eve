@@ -121,7 +121,7 @@ export function ToastProvider({ children, position = 'bottom', max = 3 }: ToastP
                 )}
               >
                 <span className="mt-0.5 shrink-0">{toneStyles[t.tone].icon}</span>
-                <div className="min-w-0 flex-1 leading-snug">
+                <div className="min-w-0 flex-1 leading-snug [overflow-wrap:anywhere]">
                   {t.title ? <p className="font-semibold text-mg-text">{t.title}</p> : null}
                   <div className={t.title ? 'text-mg-text-2' : ''}>{withMojoMark(t.message)}</div>
                 </div>

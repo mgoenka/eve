@@ -132,7 +132,7 @@ function canonicalOrigin(html) {
   }
 }
 /** @param {string} html @param {{ type?: string, category?: string, play?: string, genre?: string }} o */
-function seoJsonLd(html, o) {
+export function seoJsonLd(html, o) {
   const origin = canonicalOrigin(html);
   if (!origin) return null;
   const title = metaContent(html, 'og:title') || decodeEntities((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '');
@@ -148,7 +148,8 @@ function seoJsonLd(html, o) {
     description,
     ...(image ? { image } : {}),
     applicationCategory: o.category || (type === 'VideoGame' ? 'GameApplication' : 'UtilitiesApplication'),
-    operatingSystem: o.play ? 'Web, Android' : 'Web',
+    // This page is the web app: 'Web' only (round 8). The Android app is linked by sameAs, not claimed here.
+    operatingSystem: 'Web',
     ...(o.genre ? { genre: o.genre } : {}),
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },

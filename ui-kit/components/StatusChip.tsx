@@ -114,15 +114,23 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
   const shown = displayRoomName(code);
   const [draft, setDraft] = useState(shown);
   const input = useRef<HTMLInputElement>(null);
+  // Outside React state: the blur that can follow Enter or Escape (the field leaves the page) runs before the
+  // re-render, so it would save again (a second rename on Enter, the typed name after Escape).
+  const editingNow = useRef(false);
   const showQr = !!onQr || !!joinUrl;
   useEffect(() => { if (!editing) setDraft(shown); }, [shown, editing]);
   useEffect(() => { if (editing) input.current?.select(); }, [editing]);
+  const startEdit = () => { editingNow.current = true; setEditing(true); };
+  const cancel = () => { editingNow.current = false; setDraft(shown); setEditing(false); };
   const save = () => {
+    if (!editingNow.current) return;
+    editingNow.current = false;
     setEditing(false);
     // Room codes are letters and digits only, no spaces, and short (Mohit 2026-12-05); they go out lowercase.
     const next = roomCodeKey(draft).slice(0, maxLength);
     if (next && nameKey(next) !== nameKey(code)) onRename?.(next);
   };
+  // In a narrow box the code shortens with … (full code in its label) so Copy and QR stay inside the chip (round 8).
   return (
     <span className={cx('inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-mg-gold/35 bg-mg-gold/10 pl-3 pr-1 text-sm text-mg-gold', className)}>
       <span className="inline-flex shrink-0 text-mg-muted" aria-hidden="true" title={label}>{icon ?? <DoorIcon size={16} />}</span>
@@ -139,22 +147,22 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
           onBlur={save}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); save(); }
-            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(shown); setEditing(false); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
           }}
           className="h-9 w-[10ch] min-w-0 rounded-full border border-mg-gold/50 bg-mg-surface px-2 font-mono text-base font-bold text-mg-gold focus:outline-none focus:ring-2 focus:ring-mg-gold"
         />
       ) : onRename ? (
         <button
           type="button"
-          onClick={() => setEditing(true)}
+          onClick={startEdit}
           aria-label={`${label} ${shown}. Tap to rename`}
           title="Tap to rename"
-          className="min-h-11 whitespace-nowrap rounded-full px-1 font-mono text-base font-bold tracking-[0.15em] hover:bg-mg-gold/15"
+          className="min-h-11 min-w-0 truncate whitespace-nowrap rounded-full px-1 font-mono text-base font-bold tracking-[0.15em] hover:bg-mg-gold/15"
         >
           {shown}
         </button>
       ) : (
-        <span className="whitespace-nowrap font-mono text-base font-bold tracking-[0.15em]" aria-label={`${label} ${shown}`}>{shown}</span>
+        <span className="min-w-0 truncate whitespace-nowrap font-mono text-base font-bold tracking-[0.15em]" title={shown} aria-label={`${label} ${shown}`}>{shown}</span>
       )}
       {copy ? (
         <button

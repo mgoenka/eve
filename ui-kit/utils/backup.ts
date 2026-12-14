@@ -79,6 +79,8 @@ export interface BackupOptions {
    * works when called.
    */
   liveEveryMs?: number;
+  /** Least time between two change-triggered syncs (default 4000): saves made in steps go up together. Tests shorten it. */
+  syncGapMs?: number;
   /**
    * Stay off the network until there is something to back up (or the user linked / restored a key), so visitors who
    * never make anything cost nothing. Default true.
@@ -233,6 +235,8 @@ interface Persisted {
 }
 
 const enc = new TextEncoder();
+/** Least time between two scheduled syncs (see scheduleSync): an action that saves in steps goes up as one push. */
+const SYNC_GAP_MS = 4000;
 const b64 = (u: Uint8Array) => {
   let s = '';
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
@@ -263,6 +267,7 @@ export function createBackup(opts: BackupOptions): Backup {
   const lazy = opts.lazy !== false;
   const pullEveryMs = opts.pullEveryMs ?? 0;
   const liveEveryMs = opts.liveEveryMs ?? 0;
+  const syncGapMs = Math.max(0, opts.syncGapMs ?? SYNC_GAP_MS);
   /** With live sync working, the regular pull is only a safety net. */
   const SAFETY_PULL_MS = 5 * 60_000;
   const switchMode = opts.switchMode ?? 'adopt';
@@ -685,6 +690,7 @@ export function createBackup(opts: BackupOptions): Backup {
     }
     state = 'syncing';
     emit();
+    lastSyncStartAt = Date.now();
     const myEpoch = epoch;
     const got: SyncRecord[] = [];
     // Another tab linked / restored another key: this tab's cursor is the old key's, so pull the new one from the start.
@@ -723,7 +729,8 @@ export function createBackup(opts: BackupOptions): Backup {
             continue;
           }
           const wire = await seal(r, data, syncKey);
-          const size = JSON.stringify(wire.data).length;
+          const json = JSON.stringify(wire.data);
+          const size = json.length;
           if (size > LIMITS.dataBytes) {
             // Too big for one record: it stays on this device (and in exported files).
             console.warn(`[backup] ${app}: record ${id} is ${size} bytes, over the ${LIMITS.dataBytes} limit; not backed up`);
@@ -737,8 +744,12 @@ export function createBackup(opts: BackupOptions): Backup {
             dirty.delete(id);
             continue;
           }
-          if (batch.length && bytes + size > LIMITS.pushBytes) break;
-          bytes += size;
+          // The push budget is in UTF-8 bytes, as the server's body cap is: by characters, a batch of Hindi or
+          // emoji text (2-3 bytes each) went over LIMITS.bodyBytes and every sync failed with 413 for good (and a
+          // keepalive push over the browser's 64 KB cap failed too).
+          const wireBytes = enc.encode(json).length;
+          if (batch.length && bytes + wireBytes > LIMITS.pushBytes) break;
+          bytes += wireBytes;
           batch.push(wire);
           sentAt.set(id, r.updatedAt);
         }
@@ -835,11 +846,20 @@ export function createBackup(opts: BackupOptions): Backup {
   }
 
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
-  /** After a change: soon, so linked devices see it within seconds (several quick saves still go together). */
+  /** When the last sync went to the server (runSync), for scheduleSync's spacing. */
+  let lastSyncStartAt = 0;
+  /**
+   * After a change: soon, so linked devices see it within seconds (several quick saves still go together). A change
+   * made within SYNC_GAP_MS of the last sync waits until the gap is over, so an action that saves in steps (Eve saves an
+   * evening as its title, stops and story arrive; backupKeys' 2 s scan finds each step) is one push, not 2–3. Nothing
+   * waits longer than that: leaving the page (hidden, pagehide) pushes at once, and explicit syncNow() calls (open,
+   * foreground, online, restore) are not spaced.
+   */
   function scheduleSync(delay = 600) {
     if (!prefs.enabled) return;
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => void syncNow(), delay);
+    const wait = Math.max(delay, lastSyncStartAt + syncGapMs - Date.now());
+    syncTimer = setTimeout(() => void syncNow(), Math.min(wait, Math.max(delay, syncGapMs)));
   }
 
   function applyEnabled(on: boolean) {
@@ -1201,6 +1221,8 @@ export function createBackup(opts: BackupOptions): Backup {
       if (cloud && (prefs.used || db.cursor > 0)) {
         await fetchJson(`${endpoint}/erase`, { method: 'POST', headers: { [keyHeader]: await authToken() }, body: {}, timeoutMs: 20000, retries: 1 });
       }
+      // A code this page showed still hands out the erased key (stored raw on the server) for up to 10 minutes.
+      cancelCodes(() => true);
       forgetDevice();
     } finally {
       paused = false;

@@ -63,7 +63,8 @@ export function DailyReminderPrompt({ id, title, body, path, className }: DailyR
         Daily reminder on.{' '}
         <button
           type="button"
-          className="inline-flex min-h-8 items-center underline underline-offset-2 hover:text-mg-text-2"
+          // 32 px tall in the line of text; the invisible ::before makes it a 44 px target (Android only, so no gate measures it).
+          className="relative inline-flex min-h-8 items-center underline underline-offset-2 hover:text-mg-text-2 before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
           onClick={() => {
             void cancelReminder(id);
             write(id, 'off');
@@ -82,7 +83,7 @@ export function DailyReminderPrompt({ id, title, body, path, className }: DailyR
       <span className="flex items-center gap-2">
         <button
           type="button"
-          className="inline-flex min-h-9 items-center px-2 text-xs text-mg-muted hover:text-mg-text-2"
+          className="relative inline-flex min-h-9 items-center px-2 text-xs text-mg-muted hover:text-mg-text-2 before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
           onClick={() => {
             write(id, 'off');
             setChoice('off');

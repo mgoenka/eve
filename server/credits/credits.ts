@@ -55,6 +55,7 @@ import {
   BACKUP_CODE_GROUPS,
   BACKUP_CODE_GROUP_LENGTH,
   normalizeBackupCode,
+  creditStoreKind,
 } from './config.ts';
 import type { PaymentProvider } from './config.ts';
 import { costOfCall, usageOf } from './pricing.ts';
@@ -184,7 +185,7 @@ export interface CreditPurchaseInput {
 export interface CreditsOptions {
   /** Android package, e.g. 'com.mohitgoenka.spinner' (must match android-apps.json). */
   packageName: string;
-  /** Storage. Default: Firestore (ADC), or memory when CREDITS_STORE=memory (local dev only). */
+  /** Storage. Default: defaultCreditStore(): Firestore (ADC) on Cloud Run, memory everywhere else. */
   store?: CreditStore;
   /** Play Developer API. Default: GooglePlayApi (ADC). */
   play?: PlayApi;
@@ -202,8 +203,8 @@ export interface CreditsOptions {
    */
   web?: 'switch' | 'on' | 'off';
   /**
-   * Native user agent WITHOUT an app user id (app builds from before AI credits): 'free' treats them
-   * like the website (default, so old installs keep working); 'block' answers 426 update_required.
+   * Native user agent WITHOUT an app user id (app builds from before AI credits): 'block' answers 426
+   * update_required (default since b790ec5; the kit shows an "update the app" toast); 'free' treats them like the website.
    */
   legacyNativeClients?: 'free' | 'block';
   /** Global starter grants per UTC day across all apps. Default: env STARTER_DAILY_CAP, else 3000. 0 pauses them. */
@@ -412,12 +413,19 @@ const codeOf = (body: unknown): string | undefined => {
 
 // ---------------------------------------------------------------- the service
 
+export { creditStoreKind };
+export function defaultCreditStore(env: Record<string, string | undefined> = process.env): CreditStore {
+  if (creditStoreKind(env) === 'firestore') return new FirestoreCreditStore();
+  if (!env.K_SERVICE && env.CREDITS_STORE !== 'memory') console.log('[credits] not on Cloud Run: in-memory Sparks store (CREDITS_STORE=firestore for the real one)');
+  return new MemoryCreditStore();
+}
+
 export function createCredits(options: CreditsOptions) {
   const pkg = options.packageName;
   if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(pkg)) throw new Error('createCredits: invalid packageName');
   const app = pkg.split('.').pop() ?? pkg;
   const now = options.now ?? (() => new Date());
-  const store: CreditStore = options.store ?? (process.env.CREDITS_STORE === 'memory' ? new MemoryCreditStore() : new FirestoreCreditStore());
+  const store: CreditStore = options.store ?? defaultCreditStore();
   const play: PlayApi = options.play ?? new GooglePlayApi();
   let stripeApi: StripeApi | null = options.stripe ?? null;
   const stripe = () => (stripeApi ??= new StripeRestApi());
@@ -688,6 +696,17 @@ export function createCredits(options: CreditsOptions) {
     try {
       await prepareWallet(wallet);
       reserved = await store.reserve(wallet.key, meta(wallet), 0, holdId, estimate, HOLD_TTL_MS, now());
+      if (!reserved.ok && wallet.kind === 'web') {
+        // This instance may still think the browser isn't linked ("not linked" is cached a minute) while another
+        // instance just merged its wallet into another one: the emptied wallet refused the action. Look again once.
+        const resolved = await store.resolveAccount(wallet.key);
+        if (resolved !== wallet.key) {
+          webLinks.set(wallet.key, { to: resolved, until: Date.now() + 24 * 60 * 60_000 });
+          wallet = webWallet(resolved.slice('web:'.length), wallet.address);
+          await prepareWallet(wallet);
+          reserved = await store.reserve(wallet.key, meta(wallet), 0, holdId, estimate, HOLD_TTL_MS, now());
+        }
+      }
     } catch (err) {
       console.error('[credits] reserve failed for', mask(wallet.id), (err as Error)?.message);
       throw new CreditsError(503, 'credits_unavailable');

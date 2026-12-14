@@ -23,8 +23,8 @@ export function EmptyState({ icon, title, description, action, className, compac
           {icon}
         </div>
       ) : null}
-      <h3 className={cx('font-display font-extrabold text-mg-text', compact ? 'text-base' : 'text-lg')}>{title}</h3>
-      {description ? <p className="max-w-sm text-sm leading-relaxed text-mg-muted">{description}</p> : null}
+      <h3 className={cx('max-w-full font-display font-extrabold text-mg-text [overflow-wrap:anywhere]', compact ? 'text-base' : 'text-lg')}>{title}</h3>
+      {description ? <p className="max-w-sm text-sm leading-relaxed text-mg-muted [overflow-wrap:anywhere]">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );

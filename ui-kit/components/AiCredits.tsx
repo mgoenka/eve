@@ -32,7 +32,8 @@ import { isNativeApp } from '../utils/native';
 import { creditsPlatform, nativeSheetNote, nativeSparksRuleItems, sheetParts } from '../utils/creditsSheetParts';
 import { PRIVACY_URL, TERMS_URL } from '../utils/constants';
 import { Button } from './Button';
-import { SparklesIcon } from './icons';
+import { EyeIcon, EyeOffIcon, SparklesIcon } from './icons';
+import { IconButton } from './IconButton';
 import { Modal } from './Modal';
 import { LocalAiSetting } from './LocalAiSetting';
 import { enableLocalAiSetting } from '../utils/localAi';
@@ -81,9 +82,12 @@ function OwnerCodeForm() {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  // Hidden by default (an owner code is a secret), with a Show toggle so a gift code isn't typed blind; never offered
+  // for saving as a password (autoComplete off, no autocorrect or capitalising of the code).
+  const [shown, setShown] = useState(false);
   if (!open) {
     return (
-      <button type="button" className="mt-3 text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setOpen(true)}>
+      <button type="button" className="mt-1 inline-flex min-h-11 items-center text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setOpen(true)}>
         {isNativeApp() ? 'Have a promo code?' : 'Have a promo code? Get free Sparks'}
       </button>
     );
@@ -105,16 +109,24 @@ function OwnerCodeForm() {
       }}
     >
       <input
-        type="password"
+        type={shown ? 'text' : 'password'}
         autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        data-1p-ignore=""
+        data-lpignore="true"
         aria-label="Promo code"
         placeholder="Promo code"
         value={code}
         maxLength={200}
         onChange={(e) => setCode(e.target.value)}
-        className="h-9 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-surface px-3 text-sm text-mg-text placeholder:text-mg-subtle focus:border-mg-gold focus:outline-none"
+        className="h-11 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-surface px-3 text-sm text-mg-text placeholder:text-mg-subtle focus:border-mg-gold focus:outline-none"
       />
-      <Button size="sm" type="submit" loading={busy} loadingText="Checking" disabled={!code.trim()}>
+      <IconButton variant="ghost" aria-label="Show code" title={shown ? 'Hide code' : 'Show code'} pressed={shown} onClick={() => setShown((v) => !v)}>
+        {shown ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+      </IconButton>
+      <Button type="submit" loading={busy} loadingText="Checking" disabled={!code.trim()}>
         Apply
       </Button>
     </form>
@@ -150,7 +162,7 @@ function CustomAmountForm({ custom, disabled, busy, gift = false }: { custom: Cu
     setTyped('sparks');
   };
   const field =
-    'h-9 min-w-0 rounded-mg-sm border bg-mg-bg px-3 text-sm tabular-nums text-mg-text placeholder:text-mg-subtle focus:outline-none';
+    'h-11 min-w-0 rounded-mg-sm border bg-mg-bg px-3 text-sm tabular-nums text-mg-text placeholder:text-mg-subtle focus:outline-none';
   const fieldTone = tooSmall || tooBig ? 'border-mg-warning/60 focus:border-mg-warning' : 'border-mg-border focus:border-mg-gold';
   return (
     <form
@@ -207,7 +219,6 @@ function CustomAmountForm({ custom, disabled, busy, gift = false }: { custom: Cu
           />
         </span>
         <Button
-          size="sm"
           type="submit"
           disabled={disabled || price === null}
           loading={busy}
@@ -227,7 +238,7 @@ function CustomAmountForm({ custom, disabled, busy, gift = false }: { custom: Cu
           <button
             type="button"
             onClick={() => setAmount(tooSmall ? custom.min : custom.max)}
-            className="inline-flex min-h-8 items-center font-semibold text-mg-gold underline underline-offset-2 hover:text-mg-gold-hover"
+            className="inline-flex min-h-11 items-center font-semibold text-mg-gold underline underline-offset-2 hover:text-mg-gold-hover"
           >
             {tooSmall ? `Use ${money(minPrice)}` : `Use ${fmt(custom.max)}`}
           </button>
@@ -254,7 +265,7 @@ function LinkDevicesForm() {
   const [joining, setJoining] = useState(false);
   if (!open) {
     return (
-      <button type="button" className="mt-3 block text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setOpen(true)}>
+      <button type="button" className="flex min-h-11 items-center text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setOpen(true)}>
         Use your Sparks on another device
       </button>
     );
@@ -312,9 +323,9 @@ function LinkDevicesForm() {
           value={entry}
           maxLength={12}
           onChange={(e) => setEntry(e.target.value)}
-          className="h-9 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-surface px-3 text-sm uppercase text-mg-text placeholder:normal-case placeholder:text-mg-subtle focus:border-mg-gold focus:outline-none"
+          className="h-11 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-surface px-3 text-sm uppercase text-mg-text placeholder:normal-case placeholder:text-mg-subtle focus:border-mg-gold focus:outline-none"
         />
-        <Button size="sm" type="submit" loading={joining} loadingText="Linking" disabled={!entry.trim()}>
+        <Button type="submit" loading={joining} loadingText="Linking" disabled={!entry.trim()}>
           Link
         </Button>
       </form>
@@ -379,7 +390,7 @@ function GiftReturnPanel({ gift, backupSaved }: { gift: GiftCode; backupSaved: b
           so you don’t lose your Sparks and gift codes.
         </p>
       )}
-      <button type="button" className="mt-1 inline-flex min-h-8 items-center text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={dismissGiftReturn}>
+      <button type="button" className="mt-1 inline-flex min-h-11 items-center text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={dismissGiftReturn}>
         Done
       </button>
     </div>
@@ -435,7 +446,7 @@ function GiftForm({ s, unavailable }: { s: CreditsState; unavailable: boolean })
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
-      <button type="button" className="mt-3 block text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setOpen(true)}>
+      <button type="button" className="mt-1 flex min-h-11 items-center text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setOpen(true)}>
         Give Sparks as a gift
       </button>
     );
@@ -548,11 +559,11 @@ function BackupForm({ saved, focus }: { saved: boolean; focus: boolean }) {
   }, [focus, mode]);
   if (!mode) {
     return (
-      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        <button type="button" className="text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setMode('save')}>
+      <p className="flex flex-wrap gap-x-4 text-xs">
+        <button type="button" className="inline-flex min-h-11 items-center text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setMode('save')}>
           Save a backup code
         </button>
-        <button type="button" className="text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setMode('restore')}>
+        <button type="button" className="inline-flex min-h-11 items-center text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setMode('restore')}>
           Restore with a backup code
         </button>
       </p>
@@ -587,7 +598,7 @@ function BackupForm({ saved, focus }: { saved: boolean; focus: boolean }) {
               {saved ? 'Make a new backup code' : 'Make a backup code'}
             </Button>
           )}
-          <button type="button" className="mt-3 block text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setMode('restore')}>
+          <button type="button" className="mt-1 flex min-h-11 items-center text-xs text-mg-subtle underline underline-offset-2 hover:text-mg-text-2" onClick={() => setMode('restore')}>
             Restore with a backup code instead
           </button>
         </>
@@ -623,9 +634,9 @@ function BackupForm({ saved, focus }: { saved: boolean; focus: boolean }) {
                 value={entry}
                 maxLength={60}
                 onChange={(e) => setEntry(e.target.value)}
-                className="h-9 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-surface px-3 text-sm uppercase text-mg-text placeholder:normal-case placeholder:text-mg-subtle focus:border-mg-gold focus:outline-none"
+                className="h-11 min-w-0 flex-1 rounded-mg-sm border border-mg-border bg-mg-surface px-3 text-sm uppercase text-mg-text placeholder:normal-case placeholder:text-mg-subtle focus:border-mg-gold focus:outline-none"
               />
-              <Button size="sm" type="submit" loading={restoring} loadingText="Restoring" disabled={!entry.trim()}>
+              <Button type="submit" loading={restoring} loadingText="Restoring" disabled={!entry.trim()}>
                 Restore
               </Button>
             </form>

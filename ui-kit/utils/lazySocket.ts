@@ -29,7 +29,7 @@
  *      reconnect backoff, it tries again at once (a fresh attempt: the app's 'connect' and 'reconnect' listeners
  *      fire and it rejoins by token; messages queued meanwhile, like a join, are still sent).
  *    · Socket.IO's own defaults stay: 20 s connect timeout, reconnect forever with 1–5 s randomized backoff. The
- *      server keeps a seat for its grace period (server-kit/rooms: 10 min), so a brief drop keeps the seat.
+ *      server keeps a seat for its grace period (each game's rooms: about 2 min), so a brief drop keeps the seat.
  */
 
 import { isAutomatedBrowser } from './testMode';

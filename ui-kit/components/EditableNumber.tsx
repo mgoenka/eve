@@ -96,7 +96,7 @@ export function EditableNumber({
       style={style}
     />
     {/* The − and + buttons change the value without moving focus here: screen readers hear the new value. */}
-    <span className="sr-only" aria-live="polite">{shown}</span>
+    <span className="sr-only" aria-live="polite">{`${label} ${shown}`}</span>
     </>
   );
 }

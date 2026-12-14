@@ -10,5 +10,6 @@ export function backupLabel(s: BackupStatus): string {
   if (s.state === 'error') return s.error ?? "Couldn't sync";
   if (!s.lastSyncAt) return 'Not synced yet';
   const sec = Math.round((Date.now() - s.lastSyncAt) / 1000);
-  return `Backed up ${sec < 60 ? 'just now' : sec < 3600 ? `${Math.round(sec / 60)}m ago` : new Date(s.lastSyncAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+  // Minutes rounded down (59m 40s said "60m ago"); older times in the person's own date format (it was always US).
+  return `Backed up ${sec < 60 ? 'just now' : sec < 3600 ? `${Math.floor(sec / 60)}m ago` : new Date(s.lastSyncAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
 }

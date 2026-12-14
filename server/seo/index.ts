@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 3590ab2 2026-12-13T10:35:57Z
+// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 6af7dd5 2026-12-14T12:59:13Z
 // Link previews and crawl hygiene for the apps' Express servers (no dependencies).
 //   import { withPreview, isAssetMiss, safeRoomMap } from "./server/seo/index.ts";
 // - withPreview(html, { title, description, image, url }): the app's index.html with its <title>, meta
@@ -45,8 +45,9 @@ function setMeta(html: string, key: string, value: string): string {
   const tag = new RegExp(`<meta\\b[^>]*\\b(?:name|property)=(["'])${k}\\1[^>]*>`, "i");
   const m = html.match(tag);
   if (m) {
-    const replaced = m[0].replace(/\bcontent=("[^"]*"|'[^']*')/i, `content="${v}"`);
-    return html.replace(m[0], () => (replaced === m[0] && !/\bcontent=/i.test(m[0]) ? m[0].replace(/\s*\/?>$/, ` content="${v}" />`) : replaced));
+    // Function replacements throughout: a "$&" or "$`" in a shared title would otherwise expand into the tag's text.
+    const replaced = m[0].replace(/\bcontent=("[^"]*"|'[^']*')/i, () => `content="${v}"`);
+    return html.replace(m[0], () => (replaced === m[0] && !/\bcontent=/i.test(m[0]) ? m[0].replace(/\s*\/?>$/, () => ` content="${v}" />`) : replaced));
   }
   const attr = key.startsWith("og:") ? "property" : "name";
   return html.replace(/<\/head>/i, () => `<meta ${attr}="${key}" content="${v}" />\n</head>`);

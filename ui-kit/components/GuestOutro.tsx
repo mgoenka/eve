@@ -33,7 +33,7 @@ export function GuestOutro({ hostHref, hostLabel = 'Host your own game', moreApp
         </a>
       ) : null}
       {play ? (
-        <a href={play} target="_blank" rel="noopener noreferrer" className="text-xs text-mg-muted hover:text-mg-gold hover:underline">
+        <a href={play} target="_blank" rel="noopener noreferrer" className="relative text-xs text-mg-muted hover:text-mg-gold hover:underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']">
           Also on Google Play
         </a>
       ) : null}

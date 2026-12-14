@@ -1,6 +1,6 @@
 /* generated from app-platform/server-kit/credits — edit there and re-sync. */
 // Prepaid AI credits: Play in the Android apps, Stripe Checkout on the websites. See app-platform/README.md ("AI credits").
-export { createCredits, CreditsError, defaultPayPolicy, ipKey, isNativeRequest, mask, readCookie, safeReturnUrl, walletCookie, walletKey } from './credits.ts';
+export { createCredits, creditStoreKind, defaultCreditStore, CreditsError, defaultPayPolicy, ipKey, isNativeRequest, mask, readCookie, safeReturnUrl, walletCookie, walletKey } from './credits.ts';
 export type {
   CreditContext,
   CreditPurchaseInput,

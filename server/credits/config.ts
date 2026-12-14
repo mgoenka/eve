@@ -317,3 +317,15 @@ export const STRIPE_SECRETS = {
  * Manager; missing secret = owner enrolment off. Entered once per device/browser in the AI credits sheet.
  */
 export const OWNER_CODE_SECRET = { secret: 'credits-owner-code', env: 'CREDITS_OWNER_CODE' } as const;
+
+/**
+ * Which store createCredits uses when none is passed. Firestore only on Cloud Run (K_SERVICE), against an emulator
+ * (FIRESTORE_EMULATOR_HOST) or when asked (CREDITS_STORE=firestore); CREDITS_STORE=memory, and any local run, test
+ * or CI without those, gets memory, so a local app never reads or writes real wallets (round 8: a local Showcase
+ * touched the live store). Same rule as the backup and pulse stores.
+ */
+export function creditStoreKind(env: Record<string, string | undefined> = process.env): 'firestore' | 'memory' {
+  if (env.CREDITS_STORE === 'memory') return 'memory';
+  if (env.CREDITS_STORE === 'firestore') return 'firestore';
+  return env.K_SERVICE || env.FIRESTORE_EMULATOR_HOST ? 'firestore' : 'memory';
+}

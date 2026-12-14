@@ -310,7 +310,7 @@ export interface CreditStore {
   ): Promise<{ reversed: number; balance: number; account: string } | null>;
   /** Hold `credits` if available >= credits (and > 0). Creates the account first if needed. Owner wallets: ok, no hold. */
   reserve(key: string, meta: AccountMeta, starter: number, holdId: string, credits: number, ttlMs: number, now: Date): Promise<AccountState & { ok: boolean }>;
-  /** Drop the hold and charge the actual cost (balance may go below zero by at most one action's overrun). */
+  /** Drop the hold and charge the actual cost, capped at the balance (it stops at 0; the overrun is absorbed). */
   settle(key: string, holdId: string, charge: ChargeInput, now: Date): Promise<{ balance: number }>;
   /** Drop the hold without charging (failed action / cached result). */
   release(key: string, holdId: string): Promise<{ balance: number }>;

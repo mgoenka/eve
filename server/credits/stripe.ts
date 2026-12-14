@@ -11,7 +11,7 @@
 // Prices are created once per pack by lookup key (stripeLookupKey) with the AIaaS tax code and
 // tax_behavior "exclusive": the buyer pays tax on top of the US list price.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { CUSTOM_PACK_ID, STRIPE_API_VERSION, STRIPE_SECRETS, STRIPE_TAX_CODE, TERMS_URL, stripeLookupKey } from './config.ts';
+import { CUSTOM_PACK_ID, creditStoreKind, STRIPE_API_VERSION, STRIPE_SECRETS, STRIPE_TAX_CODE, TERMS_URL, stripeLookupKey } from './config.ts';
 
 /** What a checkout sells: Sparks for this browser (default), a one-use gift code, or a tip with Sparks as thanks. */
 export type CheckoutKind = 'sparks' | 'gift' | 'tip';
@@ -166,7 +166,9 @@ export class SecretSource {
   }
 
   private async access(name: string): Promise<string | null> {
-    if (process.env.CREDITS_STORE === 'memory') return null; // local dev: env only
+    // Off Cloud Run (local runs, tests, an emulator) keys come from env only, never Secret Manager's live ones, unless
+    // CREDITS_STORE=firestore asks for the real setup.
+    if (creditStoreKind() === 'memory' || (!process.env.K_SERVICE && process.env.CREDITS_STORE !== 'firestore')) return null;
     if (!this.clientPromise) {
       const p = import('google-auth-library').then(({ GoogleAuth }) => new GoogleAuth({ scopes: [SM_SCOPE] }).getClient());
       this.clientPromise = p;

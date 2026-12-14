@@ -5,8 +5,9 @@
  *  - Navigations: network-first, but if the network has not answered within 800 ms (a Cloud Run cold start, a
  *    slow phone network) the cached index.html is served at once and the network answer still refreshes the
  *    cache in the background. A deploy is picked up immediately on a quick network; the app opens offline.
- *    Only navigations to the app shell ('/', '/index.html' and extensionless SPA routes) refresh the cached shell;
- *    a navigation to a separate page such as /pitch.html is network-first under its own URL and never replaces it.
+ *    Navigations to the app shell ('/', '/index.html' and extensionless SPA routes) get this treatment, but only a
+ *    plain '/' or '/index.html' visit refreshes the cached shell (another route may carry its own title and canonical,
+ *    such as Eve's city pages); a separate page such as /pitch.html is network-first under its own URL.
  *    A 5xx answer counts as no answer when a shell is cached (the cached app opens, not the error page).
  *    A navigation with a query string (a shared ?join= / ?t= link, whose page the server gives that link's title and
  *    preview tags) is served as usual but never stored as the shell, so later visits don't open with its title.
@@ -93,7 +94,11 @@ async function trimRuntime(cache) {
 }
 
 async function networkFirstNavigation(event, request) {
-  const storeShell = !new URL(request.url).search;
+  // Only a plain '/' (or /index.html) visit is stored as the shell. Other extensionless routes may be pages the server
+  // gives their own title, description and canonical (Eve's city pages, /restaurant): stored as the shell, every slow
+  // or offline visit to any route opened with that page's title and canonical. Each deploy precaches the shell anyway.
+  const u = new URL(request.url);
+  const storeShell = !u.search && (u.pathname === '/' || u.pathname === SHELL_URL);
   const network = fetch(request).then((response) => {
     if (storeShell && cacheable(response)) {
       const copy = response.clone();

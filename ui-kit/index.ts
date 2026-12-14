@@ -77,6 +77,7 @@ export { LazyQRCode } from './components/LazyQRCode';
 export { LazyShareSheet } from './components/LazyShareSheet';
 export { LocalAiSetting } from './components/LocalAiSetting';
 export type { ShareSheetProps } from './components/ShareSheet';
+export type { CardShareSheetProps, CardFormat } from './components/CardShareSheet';
 export { ResultsCard } from './components/ResultsCard';
 export { MoreApps } from './components/MoreApps';
 export type { MoreAppsProps } from './components/MoreApps';

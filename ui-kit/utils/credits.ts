@@ -344,6 +344,16 @@ export function closeCreditsSheet(): void {
   setState({ sheetOpen: false, giftReturn: null, sheetFocus: null });
 }
 
+/**
+ * The sheet was opened by a refused action ("insufficient") and the balance now covers what it needed: close it
+ * (Android then runs the action again). A promo code or pack too small for it keeps the sheet open, so the player
+ * can top up further instead of tapping again into the same "out of Sparks".
+ */
+function coversBlockedAction(): boolean {
+  const s = state;
+  return s.sheetReason === 'insufficient' && (s.owner || s.needed === null || (s.balance ?? 0) >= s.needed);
+}
+
 /** HTTP 402 wallet_required: a web request without the wallet cookie (the balance call mints it). */
 function isWalletRequired(err: unknown): boolean {
   return err instanceof FetchError && err.status === 402 && (err.body as { error?: unknown } | null)?.error === 'wallet_required';
@@ -589,7 +599,7 @@ export async function redeemPromoCode(code: string): Promise<boolean> {
     } else {
       setState({ ...(typeof r.balance === 'number' ? { balance: r.balance } : {}) });
       showToast({ id: 'mg-credits-owner', tone: 'success', message: `Promo code applied: +${(r.credited ?? 0).toLocaleString()} Sparks!` });
-      if (state.sheetReason === 'insufficient') closeCreditsSheet();
+      if (coversBlockedAction()) closeCreditsSheet();
     }
     void refreshCredits();
     return true;
@@ -787,7 +797,7 @@ export function initCredits(): void {
               }
             : { message: tip ? `Thank you for supporting Mohit’s apps! ${added}` : `${added} Thank you!` }),
         });
-        if (state.sheetReason === 'insufficient') closeCreditsSheet();
+        if (coversBlockedAction()) closeCreditsSheet();
       }
     },
     pending: () => setState({ pending: true, buying: null }),
