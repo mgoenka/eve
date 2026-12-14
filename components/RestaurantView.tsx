@@ -260,7 +260,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
     setGenerating(true);
     try {
       // If the user didn't fill in a dish, do the magic behind the scenes:
-      // mine reviews / trends, pick a dish, then generate. Dish input is
+      // Eve picks a dish (from what she already knows; no live search), then generate. Dish input is
       // never required.
       let useDish = dishName.trim();
       let useDesc = dishDescription.trim();
@@ -493,8 +493,8 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
             <span className="text-shimmer italic">told beautifully.</span>
           </h1>
           <p className="mt-3 text-eve-cream/70 text-base leading-relaxed max-w-2xl font-serif italic">
-            Tell Eve who you are. Skip the rest. She mines your reviews and tonight's trends and
-            puts together a complete content pack — Instagram, Reel, menu card, email, SMS — in
+            Tell Eve who you are. Skip the rest. From what you tell her and what she already knows of your
+            reviews and food trends (no live search), she puts together a complete content pack — Instagram, Reel, menu card, email, SMS — in
             your voice. Use them anywhere.
           </p>
         </div>
@@ -606,7 +606,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   setPack(null);
                   setPosted(false);
                   setEvePulse(null);
-                  // Eve reads this restaurant's reviews again (the auto-suggest only ran for the first one before).
+                  // Eve suggests a dish for this restaurant too (the auto-suggest only ran for the first one before).
                   autoSuggestedRef.current = false;
                   suggestSeqRef.current++;
                   setSuggesting(false);
@@ -626,7 +626,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               What's on tonight?
             </p>
             <p className="text-[0.8125rem] text-eve-cream/65 italic font-serif mb-3">
-              Optional. Leave blank and Eve picks one for you from your reviews and trends.
+              Optional. Leave blank and Eve picks one from what she already knows of your reviews and food trends.
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -639,7 +639,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   value={dishName}
                   maxLength={80}
                   onChange={(e) => setDishName(e.target.value)}
-                  placeholder={suggesting ? 'Eve is reading your reviews…' : (suggestion?.dishName || 'Eve will pick one')}
+                  placeholder={suggesting ? 'Eve is picking a dish…' : (suggestion?.dishName || 'Eve will pick one')}
                   className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] ${
                     !dishName
                       ? 'text-eve-cream placeholder:text-eve-cream/55 placeholder:italic placeholder:font-serif'
@@ -670,7 +670,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
 
             {suggestion && !pack && (
               <p className="mt-3 text-mg-2xs text-eve-cream/55 italic font-serif">
-                Eve suggested <span className="text-eve-gold">{suggestion.dishName}</span> based on {suggestion.mode === 'from_reviews' ? 'your recent reviews' : 'tonight\u2019s trends'}.
+                Eve suggested <span className="text-eve-gold">{suggestion.dishName}</span> based on {suggestion.mode === 'from_reviews' ? 'what she knows diners praise here' : 'food trends she knows'}.
                 {suggestion.alternatives?.length > 0 && (
                   <>
                     {' Or try: '}
@@ -730,7 +730,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   disabled={suggesting}
                   aria-busy={suggesting || undefined}
                   className="hit-44 relative inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors disabled:opacity-60 disabled:cursor-wait"
-                  title="Pick a different dish from reviews / trends"
+                  title="Ask Eve for a different dish"
                 >
                   {suggesting ? <Loader2 size={12} className="animate-spin" /> : <Lightbulb size={12} />}
                   Different dish

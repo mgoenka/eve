@@ -80,7 +80,7 @@ The restaurant side replaces 3-4 disconnected SaaS tools (Hootsuite + Canva + Co
 │   /api/agent/run          → ADK-pattern agent runtime                 │
 │                                                                        │
 │  Restaurant endpoints:                                                 │
-│   /api/suggest-special    → Known reviews + trends → today's dish     │
+│   /api/suggest-special    → Model's own knowledge → today's dish       │
 │   /api/content-pack       → Hero image + 3 Reel scenes + copy + TTS   │
 │   /api/post-special       → adds to dining index                      │
 └──────────────────────────────────────────────────────────────────────┘

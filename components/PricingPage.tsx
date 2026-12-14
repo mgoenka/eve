@@ -11,7 +11,7 @@ const RESTAURANT_FEATURES = [
   'Reservation deep-links from Eve\u2019s plans (OpenTable, Resy, Tock)',
   'Multi-day analytics — views, plan inclusions, click-throughs',
   'Regenerate until it’s on-brand · up to 40 AI images an hour (4 per pack)',
-  'Dish suggestions mined from your real reviews',
+  'Dish suggestions from what Eve knows of your reviews and food trends',
   'Cancel anytime',
 ];
 

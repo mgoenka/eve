@@ -343,8 +343,8 @@
             <text x="380" y="492" font-family="Inter" font-size="13" font-weight="600" fill="#f5efe6">Google Search</text>
             <text x="380" y="513" font-family="JetBrains Mono, monospace" font-size="11" fill="#e8a39e">tools: [{ googleSearch }]</text>
             <text x="380" y="538" font-family="Inter" font-size="11" fill="#8c8696">Real-time grounding —</text>
-            <text x="380" y="554" font-family="Inter" font-size="11" fill="#8c8696">verifies venues, mines</text>
-            <text x="380" y="570" font-family="Inter" font-size="11" fill="#8c8696">recent reviews, infers cuisine</text>
+            <text x="380" y="554" font-family="Inter" font-size="11" fill="#8c8696">verifies the venues in</text>
+            <text x="380" y="570" font-family="Inter" font-size="11" fill="#8c8696">a diner's plan</text>
 
             <!-- Cloud TTS -->
             <rect x="600" y="468" width="240" height="120" rx="8" fill="#161122" stroke="#3a2c4d" stroke-width="1.5"/>
@@ -527,7 +527,7 @@
         <tbody>
           <tr><td class="product">Gemini 2.5 Flash Image</td><td class="role">Multimodal generation</td><td>Interleaved <code>responseModalities: ['TEXT','IMAGE']</code> — venue cards, hero food shot, three Reel scenes, Eve's avatar</td></tr>
           <tr><td class="product">Gemini Flash</td><td class="role">Reasoning</td><td>Plan skeleton, brand-voiced copy, evening narrative arc, intent parser, conversational persona replies</td></tr>
-          <tr><td class="product">Google Search tool</td><td class="role">Grounding</td><td>Built-in <code>tools: [{ googleSearch: {} }]</code> — verifies real venues, mines reviews for featured-dish, infers restaurant cuisine</td></tr>
+          <tr><td class="product">Google Search tool</td><td class="role">Grounding</td><td>Built-in <code>tools: [{ googleSearch: {} }]</code> — verifies the real venues in a diner's plan and in refines (restaurant tools use no live search)</td></tr>
           <tr><td class="product">Cloud Text-to-Speech</td><td class="role">Voice synthesis</td><td>Neural2-F voice with SSML prosody wrapper (<code>&lt;prosody pitch="-2st" volume="soft"&gt;</code>) and programmatically inserted breath pauses on sentence boundaries. Reel voiceover uses Chirp 3 HD Aoede for longer takes. Falls back to en-US-Standard-C on synth error.</td></tr>
           <tr><td class="product">Google Maps</td><td class="role">Map surface</td><td>Per-stop deep links and the whole-evening multi-stop walking-route URL</td></tr>
           <tr><td class="product">Cloud Run gen2</td><td class="role">Hosting</td><td>Single TypeScript service, autoscaling, gen2 runtime, Cloud Build CI</td></tr>
@@ -577,7 +577,7 @@
         </div>
         <div class="endpoint">
           <div class="row1"><span class="method">POST</span><span class="path">/api/suggest-special</span></div>
-          <div class="desc">Mines real reviews + current trends to suggest tonight's featured dish, plus competitor restaurants.</div>
+          <div class="desc">Suggests tonight's featured dish from the owner's details and what Gemini already knows of the restaurant's reviews and food trends (no live search), plus nearby restaurants known for it.</div>
         </div>
         <div class="endpoint">
           <div class="row1"><span class="method">POST</span><span class="path">/api/content-pack</span></div>

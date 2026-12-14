@@ -88,7 +88,7 @@ const APP_RULES: RuleSection[] = [
     icon: '🍽️',
     items: [
       'Tap the shop icon. Enter your restaurant and city; cuisine, voice and signature dishes are optional.',
-      'Eve suggests tonight’s special from what she knows of the restaurant’s reviews and current trends (no live search). Different dish asks for another idea.',
+      'Eve suggests tonight’s special from what you tell her and what she already knows of the restaurant’s reviews and of food trends. She doesn’t look anything up live, so a new or little-known place gets a trend-based idea. Different dish asks for another idea.',
       'Generate tonight’s look makes an Instagram post, a 3-scene Reel storyboard with voiceover, a menu card, an email and an SMS. It uses 4 of the hour’s paintings. Tap Cancel to stop while Eve is making it.',
       'Publish to Eve diners features your special to people planning evenings nearby, up to 3 specials a day. Links are removed from captions. Eve only picks a posted special as an evening’s dinner when it was published from the device that connected the restaurant’s Instagram. After you publish, Eve shows how many specials you featured this week and how many evenings she planned at your restaurant.',
     ],
