@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
 import { MapPin, Clock, Footprints, Sparkles, BookOpen, ArrowDownUp } from 'lucide-react';
 import type { ExperienceStop, StopKind } from '../types';
 import { STOP_KINDS } from '../constants';
 import { buildReservationLinks } from '../lib/reservations';
-import { DeleteIcon, ExternalLinkIcon, ImageIcon, ReportContentButton, SparklesIcon, RetryIcon, openCreditsSheet, speculativeAiAllowed, useCredits } from '../ui-kit';
-import { checkReservations } from '../services/eveService';
+import { walkingDirectionsUrl } from '../lib/itinerary';
+import { DeleteIcon, ExternalLinkIcon, ImageIcon, ReportContentButton, SparklesIcon, RetryIcon, openCreditsSheet } from '../ui-kit';
 
 interface Props {
   stop: ExperienceStop;
@@ -13,14 +12,14 @@ interface Props {
   whenISO?: string;
   startTime?: string;
   party?: number;
+  /** The stop before this one: the walk line opens walking directions from it. */
+  prevName?: string;
   highlighted?: boolean;
   dimmed?: boolean;
   /** Repaint this card after a failed image. */
   onRetryImage?: () => void;
   /** Paint this card's picture on request (only the first stop is painted automatically). */
   onShowImage?: () => void;
-  /** The background booking check answered (kept with the stop so a restored page shows the same links). */
-  onAvailability?: (a: AvailabilityMap) => void;
   /** Take this stop out of the evening (no AI; the later stops move up). Left out when it can't be removed now. */
   onRemove?: () => void;
   /** Trade places with the next stop (free, offline); `nextName` names it for the button's label. */
@@ -29,12 +28,6 @@ interface Props {
 }
 
 const RESERVABLE_KINDS: StopKind[] = ['dinner', 'dessert', 'drink', 'live_music'];
-
-interface AvailabilityMap {
-  opentable: boolean;
-  resy: boolean;
-  tock: boolean;
-}
 
 // Per-kind food / scene photograph used as a soft warm placeholder while
 // Eve's AI image renders. The placeholder is hidden the moment the AI image
@@ -60,7 +53,7 @@ const KIND_GRADIENTS: Record<StopKind, { from: string; via: string; to: string }
   activity: { from: 'from-emerald-500/25', via: 'via-teal-500/25', to: 'to-amber-400/25' },
 };
 
-export function StopCard({ stop, index, city, whenISO, startTime, party, highlighted, dimmed, onRetryImage, onShowImage, onAvailability, onRemove, onSwapNext, nextName }: Props) {
+export function StopCard({ stop, index, city, whenISO, startTime, party, prevName, highlighted, dimmed, onRetryImage, onShowImage, onRemove, onSwapNext, nextName }: Props) {
   const kindMeta = STOP_KINDS.find((k) => k.kind === stop.kind);
   const grad = KIND_GRADIENTS[stop.kind] || KIND_GRADIENTS.dinner;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stop.name} ${city || ''}`.trim())}`;
@@ -81,36 +74,9 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
       })
     : [];
 
-  // Platform availability from the server (/api/reservations/check). It makes no AI call now (a
-  // grounded lookup cost a Google Search query each time) and keeps every platform's search link;
-  // a platform it reports as false is filtered out. All three stay on error.
-  const [availability, setAvailability] = useState<AvailabilityMap | null>(stop.availability || null);
-  // Speculative: re-checked once the Sparks balance is known; skipped (all three links stay) when it could spend
-  // Sparks the user didn't choose to spend.
-  const creditsLoaded = useCredits().loaded;
-  useEffect(() => {
-    if (!isReservable || !stop.name || !speculativeAiAllowed()) return;
-    // Already known, or a restored page (which never asks the AI again on its own).
-    if (stop.availability || stop.restored) return;
-    let cancelled = false;
-    // Background check (AI credits in the Android app; never opens the credits sheet).
-    checkReservations({ restaurantName: stop.name, city: city || '' })
-      .then((data) => {
-        if (cancelled || !data) return;
-        const found = { opentable: !!data.opentable, resy: !!data.resy, tock: !!data.tock };
-        setAvailability(found);
-        onAvailability?.(found);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isReservable, stop.name, city, creditsLoaded]);
-
-  const reservationLinks = allReservationLinks.filter((l) => {
-    if (!availability) return true; // optimistic until check returns
-    return (availability as any)[l.platform];
-  });
+  // All three booking searches, always: they are plain search links, so there is nothing to check first (the
+  // per-stop /api/reservations/check call only ever answered "all three" and cost a request per stop).
+  const reservationLinks = allReservationLinks;
   const showReservations = isReservable && reservationLinks.length > 0;
 
   return (
@@ -280,12 +246,26 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, highlig
         <div className="mt-4 flex items-center justify-between gap-3 text-xs text-white/65">
           {/* Each fact stays whole ("~60 min here"); on a narrow phone they stack instead of breaking mid-phrase. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-            {stop.walkMinutesFromPrev > 0 && (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Footprints size={11} />
-                {stop.walkMinutesFromPrev} min walk
-              </span>
-            )}
+            {stop.walkMinutesFromPrev > 0 &&
+              (prevName ? (
+                // The walk opens walking directions from the stop before (no AI, just a Maps link).
+                <a
+                  href={walkingDirectionsUrl(stop.name, city, prevName)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${stop.walkMinutesFromPrev} min walk from ${prevName}: walking directions (opens Maps)`}
+                  title={`Walking directions from ${prevName}`}
+                  className="hit-44 relative inline-flex items-center gap-1 whitespace-nowrap underline decoration-dotted decoration-eve-gold/40 underline-offset-4 hover:text-eve-cream transition-colors"
+                >
+                  <Footprints size={11} aria-hidden="true" />
+                  {stop.walkMinutesFromPrev} min walk
+                </a>
+              ) : (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Footprints size={11} />
+                  {stop.walkMinutesFromPrev} min walk
+                </span>
+              ))}
             {stop.durationMinutes > 0 && (
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <MapPin size={11} />~{stop.durationMinutes} min here

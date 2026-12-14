@@ -609,6 +609,21 @@ export function cleanReel(v: unknown): ReelData | null {
   return scenes.length === 3 ? { scenes, fullVoiceoverScript } : null;
 }
 
+/** The Reel to show: the model's when it has 3 usable scenes, else a plain 3-scene one for the dish (never 4–6
+ *  tiles with only 3 pictures painted). */
+export function reelOrDefault(v: unknown, dishName: string): ReelData {
+  return (
+    cleanReel(v) || {
+      scenes: [
+        { description: `Slow pan over ${clip(dishName, 80) || 'the dish'} on the table`, voiceover: 'Tonight at our table' },
+        { description: 'Close-up of signature ingredient or texture', voiceover: 'A small thing made carefully' },
+        { description: 'Hands lifting a fork or pouring sauce', voiceover: 'Save us a seat' },
+      ],
+      fullVoiceoverScript: 'Tonight at our table. A small thing made carefully. Save us a seat.',
+    }
+  );
+}
+
 /**
  * Copy channels the device may write. The menu card (suggested price, allergen tags) is always the
  * server's: allergens are health information and a small model would invent them.

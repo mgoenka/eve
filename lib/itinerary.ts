@@ -1,4 +1,6 @@
 // The evening as a few lines of text, for the share sheet: a group chat sees the plan without opening the link.
+import { stopSpans } from './ics';
+import { clockLabel, parseClock } from '../server/planTimes';
 
 export interface ItineraryStop {
   name: string;
@@ -33,9 +35,10 @@ export function shareWhen(iso: string, relative: string, locale?: string): strin
  * "Title\nCity · Tonight\n7:30 PM  Venue (dinner)\n…\nPlanned by Eve". Six stops at most, each line capped, so the
  * message stays short enough for any chat app.
  */
-export function itineraryText(i: { title?: string; city?: string; when?: string; stops: ItineraryStop[] }): string {
+export function itineraryText(i: { title?: string; city?: string; when?: string; endsAt?: string; stops: ItineraryStop[] }): string {
   const head = oneLine(i.title, 80) || 'My evening';
-  const where = [oneLine(i.city, 60), oneLine(i.when, 30)].filter(Boolean).join(' · ');
+  const ends = oneLine(i.endsAt, 12);
+  const where = [oneLine(i.city, 60), oneLine(i.when, 30), ends ? `until ${ends}` : ''].filter(Boolean).join(' · ');
   const rows = i.stops.slice(0, 6).flatMap((s) => {
     const name = oneLine(s.name, 60);
     if (!name) return [];
@@ -44,4 +47,23 @@ export function itineraryText(i: { title?: string; city?: string; when?: string;
     return [`${at ? `${at}  ` : ''}${name}${kind ? ` (${kind})` : ''}`];
   });
   return [head, where, ...rows, 'Planned by Eve'].filter(Boolean).join('\n');
+}
+
+/**
+ * When the evening wraps up: the last stop's arrival plus its length ("11:10 PM"), so the sitter or the last train
+ * can be planned. Empty when no stop has a time Eve can read.
+ */
+export function eveningEnds(stops: { approxArrival?: string; durationMinutes?: number }[]): string {
+  if (!stops.some((s) => parseClock(s.approxArrival ?? '') !== null)) return '';
+  const spans = stopSpans(stops);
+  const last = spans[spans.length - 1];
+  return last ? clockLabel(last.end) : '';
+}
+
+/** Walking directions in Google Maps to a stop, from the stop before it when there is one (else from where you are). */
+export function walkingDirectionsUrl(to: string, city?: string, from?: string): string {
+  const place = (name: string) => `${oneLine(name, 120)} ${oneLine(city, 120)}`.trim();
+  const params = new URLSearchParams({ api: '1', destination: place(to), travelmode: 'walking' });
+  if (from && oneLine(from, 120)) params.set('origin', place(from));
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
 }

@@ -28,6 +28,7 @@ import {
   narrationPrompt,
   outroPrompt,
   parseIntentPrompt,
+  reelOrDefault,
   reelPrompt,
   storyPrompt,
 } from './lib/evePrompts';
@@ -1589,7 +1590,7 @@ CRITICAL composition rules:
 - Square aspect ratio. Subject reaches the edges of the frame.`;
 
 
-  let reelData: any = local.reel ?? null;
+  let reelData: unknown = local.reel ?? null;
   if (!reelData) try {
     const reelResp = await generateText({
       contents: reelPrompt(sharedContext),
@@ -1612,26 +1613,11 @@ CRITICAL composition rules:
       },
     });
     reelData = safeParseJson(reelResp.text || '');
-    if (!reelData) {
-      reelData = {
-        scenes: [
-          { description: `Slow pan over ${dishName} on the table`, voiceover: 'Tonight at our table' },
-          { description: 'Close-up of signature ingredient or texture', voiceover: 'A small thing made carefully' },
-          { description: 'Hands lifting a fork or pouring sauce', voiceover: 'Save us a seat' },
-        ],
-        fullVoiceoverScript: `Tonight at our table. A small thing made carefully. Save us a seat.`,
-      };
-    }
   } catch {
-    reelData = {
-      scenes: [
-        { description: `Slow pan over ${dishName} on the table`, voiceover: 'Tonight at our table' },
-        { description: 'Close-up of signature ingredient', voiceover: 'A small thing made carefully' },
-        { description: 'Hands lifting a fork', voiceover: 'Save us a seat' },
-      ],
-      fullVoiceoverScript: `Tonight at our table. A small thing made carefully. Save us a seat.`,
-    };
+    reelData = null;
   }
+  // Exactly the 3 scenes that get pictures, whatever the model wrote.
+  const reel = reelOrDefault(reelData, dishName);
 
   let heroImageData: string | undefined;
   let heroImageMime: string | undefined;
@@ -1647,7 +1633,7 @@ CRITICAL composition rules:
   }
 
   const sceneImages: { imageData?: string; imageMime?: string }[] = await Promise.all(
-    (Array.isArray(reelData.scenes) ? reelData.scenes : []).slice(0, 3).map(async (scene: any) => {
+    reel.scenes.map(async (scene) => {
       try {
         const img = await generateImage(
           `${sharedContext}\n\nScene from a 15-second Reel: ${scene.description}.\nEditorial food/restaurant photography style. Warm dusk light.\n\nCRITICAL: Image MUST be full-bleed with NO white background, NO cream background, NO pale studio backdrop, NO white border. Fill all four edges with the scene — deep shadow, dim ambient warmth, or out-of-focus interior. NO text, NO logos. Square aspect ratio.`
@@ -1660,8 +1646,8 @@ CRITICAL composition rules:
     })
   );
 
-  // A 15-second Reel: a handful of scenes at most, whatever the model (or the device) wrote.
-  const enrichedScenes = (Array.isArray(reelData.scenes) ? reelData.scenes : []).slice(0, 6).map((s: any, i: number) => ({
+  // A 15-second Reel: the 3 scenes, each with its picture.
+  const enrichedScenes = reel.scenes.map((s, i) => ({
     description: s.description,
     voiceover: s.voiceover,
     imageData: sceneImages[i]?.imageData,
@@ -1681,7 +1667,7 @@ CRITICAL composition rules:
     },
     reel: {
       scenes: enrichedScenes,
-      fullVoiceoverScript: reelData.fullVoiceoverScript || '',
+      fullVoiceoverScript: reel.fullVoiceoverScript,
     },
     menuCard: {
       name: copyData?.menuCard?.name || dishName,

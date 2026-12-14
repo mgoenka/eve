@@ -39,11 +39,6 @@ export function subscribeImageLimit(fn: (l: ImageLimit) => void): () => void {
   return () => limitListeners.delete(fn);
 }
 
-/** Reservation platforms that list a venue (Gemini + Google Search); background, never opens the credits sheet. */
-export async function checkReservations(input: { restaurantName: string; city: string }): Promise<{ opentable: boolean; resy: boolean; tock: boolean }> {
-  return call('/api/reservations/check', input, { timeoutMs: 45_000, retries: 0, ai: 'background' });
-}
-
 /** Error with a user-safe message plus the server's code (e.g. 'image_limit'). */
 export interface EveError extends Error {
   code?: string;

@@ -999,7 +999,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   onClick={() =>
                     copyToClipboard(
                       'email',
-                      `Subject: ${pack.emailBlast.subject}\n\n${pack.emailBlast.bodyHtml.replace(/<[^>]+>/g, '')}\n\n— SMS —\n${pack.smsBlast}`
+                      `Subject: ${pack.emailBlast.subject}\n\n${emailParagraphs(pack.emailBlast.bodyHtml).join('\n\n')}\n\n— SMS —\n${pack.smsBlast}`
                     )
                   }
                   className="hit-44 relative px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold tracking-wide uppercase text-eve-cream/70 inline-flex items-center gap-1"

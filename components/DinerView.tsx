@@ -39,7 +39,7 @@ import {
   refreshImageLimit,
 } from '../services/eveService';
 import type { ImageLimit } from '../services/eveService';
-import { itineraryText, shareWhen } from '../lib/itinerary';
+import { eveningEnds, itineraryText, shareWhen, walkingDirectionsUrl } from '../lib/itinerary';
 import {
   loadEvenings,
   RECENT_EVENINGS_KEY,
@@ -55,6 +55,7 @@ import { DINER_SNAPSHOT_KEY, DINER_SNAPSHOT_V, readDinerSnapshot, sanitizePlanLi
 import type { DinerSnapshot } from '../services/dinerSnapshot';
 import { getPicture, pictureKey, putPicture } from '../services/stopPictures';
 import { isEcho } from '../lib/evePrompts';
+import { applyIntent } from '../lib/intentForm';
 import { eveningIcs } from '../lib/ics';
 import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
 import { LATE_MINUTES, MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, runLate, startMinutes, swapStops } from '../lib/planEdit';
@@ -985,6 +986,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         freeText: string;
         party: number;
         dietary: DietaryPreference[];
+        budgetPerPerson: number;
+        cuisinePref: string;
       }> = {}
     ) => {
       const useCity = (overrides.city ?? city).trim();
@@ -992,6 +995,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       const useFreeText = (overrides.freeText ?? freeText).trim();
       const useParty = overrides.party ?? party;
       const useDietary = overrides.dietary ?? dietary;
+      const useBudget = overrides.budgetPerPerson ?? budgetPerPerson;
+      const useCuisine = overrides.cuisinePref ?? cuisinePref;
 
       if (!useCity) {
         setError('Tell Eve where you are.');
@@ -1119,9 +1124,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         vibe: useVibe,
         party: useParty,
         dietary: useDietary,
-        budgetPerPersonUSD: budgetPerPerson,
+        budgetPerPersonUSD: useBudget,
         freeText: useFreeText || 'Eve, surprise me.',
-        cuisinePref,
+        cuisinePref: useCuisine,
         whenISO,
         startTime,
         durationHours,
@@ -1439,51 +1444,21 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           freeText,
         });
 
-        // Apply extracted fields where present
-        let nextLocation = city;
-        let nextVibe: Vibe = vibe;
-        let nextFreeText = freeText;
-        let nextDietary: DietaryPreference[] = dietary;
-        let nextParty = party;
-        if (result.extracted.location) {
-          nextLocation = result.extracted.location;
-          setCity(result.extracted.location);
-        }
-        if (result.extracted.vibe) {
-          const v = result.extracted.vibe as Vibe;
-          if (['date_night', 'celebrating', 'casual', 'family', 'friends', 'solo'].includes(v)) {
-            nextVibe = v;
-            setVibe(v);
-          }
-        }
-        if (typeof result.extracted.party === 'number' && result.extracted.party > 0) {
-          nextParty = result.extracted.party;
-          setParty(result.extracted.party);
-        }
-        if (result.extracted.dietary && result.extracted.dietary.length) {
-          const known: DietaryPreference[] = [
-            'vegetarian',
-            'vegan',
-            'gluten_free',
-            'halal',
-            'kosher',
-            'nut_free',
-            'dairy_free',
-          ];
-          const merged = Array.from(
-            new Set([...dietary, ...result.extracted.dietary.filter((d): d is DietaryPreference => known.includes(d as DietaryPreference))])
-          ) as DietaryPreference[];
-          nextDietary = merged;
-          setDietary(merged);
-        }
-        if (typeof result.extracted.budgetPerPerson === 'number' && result.extracted.budgetPerPerson > 0) {
-          setBudgetPerPerson(result.extracted.budgetPerPerson);
-        }
-        if (result.extracted.cuisinePref) setCuisinePref(result.extracted.cuisinePref);
-        if (result.extracted.freeText) {
-          nextFreeText = result.extracted.freeText;
-          setFreeText(result.extracted.freeText);
-        }
+        // Apply what she heard; the plan below is made from these values themselves (a budget or cuisine she
+        // heard used to land on the form but not in the plan, which read the form's state from before).
+        const next = applyIntent(
+          { city, vibe, party, dietary, budgetPerPerson, cuisinePref, freeText },
+          result.extracted
+        );
+        let nextLocation = next.city;
+        const nextVibe: Vibe = next.vibe;
+        if (next.city !== city) setCity(next.city);
+        if (next.vibe !== vibe) setVibe(next.vibe);
+        if (next.party !== party) setParty(next.party);
+        if (next.dietary !== dietary) setDietary(next.dietary);
+        if (next.budgetPerPerson !== budgetPerPerson) setBudgetPerPerson(next.budgetPerPerson);
+        if (next.cuisinePref !== cuisinePref) setCuisinePref(next.cuisinePref);
+        if (next.freeText !== freeText) setFreeText(next.freeText);
 
         // Geolocation fallback: if Eve thinks the location is missing,
         // try the browser's geolocation before asking the user. This avoids
@@ -1543,9 +1518,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             buildPlan({
               city: nextLocation,
               vibe: nextVibe,
-              freeText: nextFreeText,
-              party: nextParty,
-              dietary: nextDietary,
+              freeText: next.freeText,
+              party: next.party,
+              dietary: next.dietary,
+              budgetPerPerson: next.budgetPerPerson,
+              cuisinePref: next.cuisinePref,
             });
           }, 250);
         } else {
@@ -2238,7 +2215,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       durationHours,
     }, { title: planTitle, stops });
     // The plan itself, so a group chat can read the evening without opening the link.
-    const text = itineraryText({ title: planTitle, city, when: whenISO ? shareWhen(whenISO, formatDate(whenISO)) : '', stops });
+    const text = itineraryText({ title: planTitle, city, when: whenISO ? shareWhen(whenISO, formatDate(whenISO)) : '', endsAt: eveningEnds(stops), stops });
     // Web Share sheet where available. Without one (desktop browsers) copy the plan and the link together: the
     // kit's fallback copies only the link, and a pasted link alone tells the group chat nothing.
     const result =
@@ -2267,6 +2244,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     () => (phase === 'ready' ? eveningNow(/^\d{4}-\d{2}-\d{2}$/.test(whenISO || '') ? whenISO : todayISO(), stops, new Date(clock)) : null),
     [phase, whenISO, stops, clock],
   );
+  // When the evening wraps up ("until 11:10 PM" under the title and in the shared message).
+  const endsAt = useMemo(() => eveningEnds(stops), [stops]);
   const goToStop = (i: number) =>
     document.getElementById(`stop-${i}`)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 
@@ -3013,6 +2992,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             ) : (
               formatDate(whenISO)
             )}
+            {phase === 'ready' && endsAt && <span className="whitespace-nowrap"> · until {endsAt}</span>}
           </p>
           {now && (
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
@@ -3036,7 +3016,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                 if (!stop) return null;
                 return (
                   <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stop.name} ${city || ''}`.trim())}`}
+                    href={walkingDirectionsUrl(stop.name, city, now.state !== 'soon' && to !== null && to > 0 ? stops[to - 1]?.name : undefined)}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackPulse('use', 'now-directions')}
@@ -3076,7 +3056,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             </div>
           )}
           {phase === 'ready' && stops.length > 0 && (
-            <div className="mt-3 flex justify-center">
+            // Calendar and "Report this plan" share one row (two rows of one small control each wasted a phone's height).
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
               <button
                 type="button"
                 onClick={() => void addToCalendar()}
@@ -3086,10 +3067,6 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               >
                 <CalendarPlusIcon size={14} />
               </button>
-            </div>
-          )}
-          {phase === 'ready' && stops.length > 0 && (
-            <div className="mt-1 flex justify-center">
               <ReportContentButton
                 app="eve"
                 kind="plan"
@@ -3234,13 +3211,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   city={city}
                   {...bookingSlot(whenISO, startTime, stops, i)}
                   party={party}
+                  {...(i > 0 && stops[i - 1]?.name ? { prevName: stops[i - 1]!.name } : {})}
                   highlighted={highlightedStopIdx === i}
                   dimmed={walkingIdx >= 0 && highlightedStopIdx >= 0 && highlightedStopIdx !== i}
                   onRetryImage={() => paintStop(stop, i, city, vibe)}
                   onShowImage={() => paintStop(stop, i, city, vibe)}
-                  onAvailability={(a) =>
-                    setStops((prev) => prev.map((st, idx) => (idx === i && st.name === stop.name ? { ...st, availability: a } : st)))
-                  }
                   {...(canRemoveStops ? { onRemove: () => removeStopAt(i) } : {})}
                   {...(canEditStops && i < stops.length - 1 ? { onSwapNext: () => swapStopAt(i), nextName: stops[i + 1]!.name } : {})}
                 />
@@ -3446,7 +3421,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               value={chatInput}
               maxLength={500}
               onChange={(e) => setChatInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && sendChat()}
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && sendChat()}
               placeholder='e.g. "swap dessert for live music" or "make it walking only"'
               aria-label="Ask Eve to change the evening"
               disabled={refining}
