@@ -120,6 +120,47 @@ function metaContent(html, re) {
 function decodeEntities(s) {
   return s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 }
+/** @param {string} s */
+const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/**
+ * The loading splash React replaces on mount: the app icon with a soft gold glow, the two-line "Mohit's / Name"
+ * title and a thin gold bar; the description is there for search engines and screen readers only. Hidden for the first 0.5 s, so a fast load never shows it.
+ * Returns '' when index.html has no title.
+ * @param {string} html
+ */
+export function bootSplash(html) {
+  const title = metaContent(html, 'og:title') || decodeEntities((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '');
+  const name = title.split(/\s[—–|-]\s/)[0].trim() || title;
+  if (!name) return '';
+  const desc = metaContent(html, 'description') || metaContent(html, 'og:description');
+  const links = html.match(/<link\b[^>]*\brel=["'](?:icon|shortcut icon)["'][^>]*>/gi) || [];
+  const svg = links.find((l) => /\.svg\b|image\/svg/i.test(l)) || links[0] || '';
+  const href = (svg.match(/href=(?:"([^"]+)"|'([^']+)')/i) || [])[1] || '/favicon.svg';
+  const m = name.match(/^(Mohit[’']s)\s+(.+)$/);
+  const heading = m
+    ? '<span class="mgb-1">' + escHtml(m[1]) + '</span> <span class="mgb-2">' + escHtml(m[2]) + '</span>'
+    : '<span class="mgb-2">' + escHtml(name) + '</span>';
+  return (
+    '<div id="mg-boot">' +
+    '<style>#mg-boot{min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;' +
+    'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#8a8f9c;background:radial-gradient(ellipse at 50% 42%,rgba(245,197,66,.13) 0%,rgba(245,197,66,.04) 35%,transparent 70%);' +
+    'animation:mgb-in .35s ease-out .5s both}' +
+    '#mg-boot img{width:112px;height:112px;border-radius:26px;box-shadow:0 0 0 1px rgba(245,197,66,.28),0 16px 48px rgba(0,0,0,.6),0 0 40px rgba(245,197,66,.18)}' +
+    '#mg-boot h1{margin:6px 0 0;display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:700;line-height:1.1}' +
+    '#mg-boot .mgb-1{color:#f5c542;font-size:30px;text-shadow:0 0 20px rgba(245,197,66,.25)}#mg-boot .mgb-2{color:#fafaf9;font-size:26px}' +
+    '#mg-boot .mgb-bar{width:120px;height:3px;border-radius:3px;overflow:hidden;background:rgba(245,197,66,.15)}' +
+    '#mg-boot .mgb-bar i{display:block;width:40%;height:100%;border-radius:3px;background:#f5c542;animation:mgb-slide 1.2s ease-in-out infinite}' +
+    '#mg-boot p{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}' +
+    '@keyframes mgb-in{from{opacity:0}to{opacity:1}}@keyframes mgb-slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}' +
+    '@media (prefers-reduced-motion:reduce){#mg-boot .mgb-bar i{animation:none;width:100%;opacity:.5}}' +
+    '@media (max-height:500px){#mg-boot{gap:8px}#mg-boot img{width:64px;height:64px;border-radius:16px}}</style>' +
+    '<img src="' + escHtml(href) + '" alt="" width="112" height="112">' +
+    '<h1>' + heading + '</h1>' +
+    '<div class="mgb-bar" role="progressbar" aria-label="Loading"><i></i></div>' +
+    (desc ? '<p>' + escHtml(desc) + '</p>' : '') +
+    '</div>'
+  );
+}
 /** @param {string} html */
 function canonicalOrigin(html) {
   const m = html.match(/<link[^>]+rel=["']canonical["'][^>]*>/i);
@@ -242,22 +283,13 @@ export function mgKit(options = {}) {
             const ld = seoJsonLd(html, o);
             if (ld) tags.push({ tag: 'script', attrs: { type: 'application/ld+json' }, children: JSON.stringify(ld).replace(/</g, '\\u003c'), injectTo: 'head' });
           }
-          // Crawlable first page: the app's name and description inside an empty #root. React replaces it on
-          // mount, so people only see it as a brief loading line; search engines and link previews read it.
+          // Crawlable first page inside an empty #root: the app icon, its name and description. React replaces it on
+          // mount; search engines and link previews read it. People see it only when loading is slow (Mohit
+          // 2026-12-16: "no need to deliberately show it, only if there is some delay"), so it fades in after 0.5 s.
           let out = html;
           if (o.prerender !== false && /<div id="root"><\/div>/.test(html)) {
-            const esc = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-            const title = metaContent(html, 'og:title') || decodeEntities((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '');
-            const name = title.split(/\s[—–|-]\s/)[0].trim() || title;
-            const desc = metaContent(html, 'description') || metaContent(html, 'og:description');
-            if (name) {
-              const block =
-                '<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;font-family:system-ui,sans-serif;color:#8a8f9c">' +
-                '<h1 style="margin:0;font-size:22px;font-weight:600;color:#f5c542">' + esc(name) + '</h1>' +
-                (desc ? '<p style="margin:0;max-width:32rem;font-size:14px;line-height:1.5">' + esc(desc) + '</p>' : '') +
-                '</div>';
-              out = html.replace('<div id="root"></div>', () => '<div id="root">' + block + '</div>');
-            }
+            const block = bootSplash(html);
+            if (block) out = html.replace('<div id="root"></div>', () => '<div id="root">' + block + '</div>');
           }
           if (out === html && !tags.length) return;
           return { html: out, tags };

@@ -18,6 +18,8 @@ export { MEDALS, placeLabel, placeMark, placesOf, placeText } from './utils/plac
 export { EditableNumber } from './components/EditableNumber';
 export type { EditablePlayerNameProps, PlayerColorOption } from './components/EditablePlayerName';
 export { GameHero } from './components/GameHero';
+export { AppMark } from './components/AppMark';
+export type { AppMarkProps } from './components/AppMark';
 export type { GameHeroProps } from './components/GameHero';
 export { InstallButton, installApp } from './components/InstallButton';
 export type { InstallButtonProps } from './components/InstallButton';
