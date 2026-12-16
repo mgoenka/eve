@@ -34,6 +34,7 @@ import { PRIVACY_URL, TERMS_URL } from '../utils/constants';
 import { Button } from './Button';
 import { EyeIcon, EyeOffIcon, SparklesIcon } from './icons';
 import { IconButton } from './IconButton';
+import { scrollBehavior } from '../hooks/useReducedMotion';
 import { Modal } from './Modal';
 import { LocalAiSetting } from './LocalAiSetting';
 import { enableLocalAiSetting } from '../utils/localAi';
@@ -555,7 +556,7 @@ function BackupForm({ saved, focus }: { saved: boolean; focus: boolean }) {
     if (focus) setMode('save');
   }, [focus]);
   useEffect(() => {
-    if (focus && mode) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (focus && mode) box.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
   }, [focus, mode]);
   if (!mode) {
     return (

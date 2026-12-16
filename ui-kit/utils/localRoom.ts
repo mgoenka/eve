@@ -92,6 +92,11 @@ export interface LocalServerOptions {
   maxFrame?: number;
   /** A client silent this long is let go (ms). Default DEAD_AFTER_MS. */
   deadAfterMs?: number;
+  /**
+   * The host page going away (reload, close, app to the back with the page dropped): say goodbye to every phone and
+   * close its link, so phones redial at once instead of waiting out the keep-alive (~15 s). Default true.
+   */
+  byeOnPageHide?: boolean;
 }
 
 /** One connected peer, as the room code sees it (a Socket.IO server-side socket). */
@@ -192,12 +197,19 @@ export class LocalServer {
   private events = new Emitter();
   private maxFrame: number;
   private closed = false;
+  private offPageHide: (() => void) | null = null;
   /** @internal */
   readonly _deadAfterMs: number;
 
   constructor(opts: LocalServerOptions = {}) {
     this.maxFrame = opts.maxFrame ?? 64 * 1024;
     this._deadAfterMs = opts.deadAfterMs ?? DEAD_AFTER_MS;
+    if (opts.byeOnPageHide !== false && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      // Not close(): a page kept in the back/forward cache comes back and takes phones again (they redial).
+      const bye = () => { for (const s of [...this.sockets.sockets.values()]) s.disconnect(true); };
+      window.addEventListener('pagehide', bye);
+      this.offPageHide = () => window.removeEventListener('pagehide', bye);
+    }
   }
 
   on(ev: 'connection', fn: (socket: LocalServerSocket) => void): this { this.events.on(ev, fn); return this; }
@@ -240,6 +252,8 @@ export class LocalServer {
   /** Disconnect everyone and stop accepting peers. */
   close(): void {
     this.closed = true;
+    this.offPageHide?.();
+    this.offPageHide = null;
     for (const s of [...this.sockets.sockets.values()]) s.disconnect(true);
   }
 

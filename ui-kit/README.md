@@ -479,7 +479,7 @@ the grounded answer so saved copies still show it; don't serve one user's ground
 | `useLocalStorage(key, initial, { version?, validate? })` → `[value, set, clear]` | JSON in `key:v<version>`, never throws, removes older versions, cross-tab sync |
 | `useBackedUpState(key, initial, { validate? })` → `[value, set, clear]` | like useLocalStorage but under exactly `key`, for keys the backup syncs: re-reads on every backup change (onStoredKeyChange) so a save never overwrites a synced change. Mark the key `live: true` in its backup spec (else an exact revert of a synced field is undone). No app uses it yet (2026-12-02) |
 | `useSettings()` → `[settings, set(patch)]` | `{ sound, haptics, reduceMotion }` persisted in `mg:settings:v1` |
-| `useReducedMotion()` | OS reduce-motion OR the setting — gate JS animation/confetti on it (`prefersReducedMotion()` for non-hook code) |
+| `useReducedMotion()` | OS reduce-motion OR the setting — gate JS animation/confetti on it (`prefersReducedMotion()` for non-hook code; `scrollBehavior()` for `scrollIntoView` / `scrollTo`: a JS `behavior: 'smooth'` overrides the CSS reduced-motion rule) |
 | `useMediaQuery(q)` / `useIsPhone()` | live media query / `< 640px` |
 | `useOnline()` | `navigator.onLine`, live |
 | `useWakeLock(enabled)` → `{ supported, active }` | keeps the screen on (host/TV screens), re-acquires on tab focus |

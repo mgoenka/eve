@@ -13,11 +13,14 @@ export function enableHapticsSetting(): void {
 /** True once enableHapticsSetting() ran. */
 export const hapticsSettingEnabled = (): boolean => hapticsSetting;
 
-/** Vibrate if supported and the user has haptics on. Never throws. */
+/** Vibrate if supported, the user has haptics on and has tapped the page once. Never throws. */
 export function haptic(pattern: number | number[] = 10): boolean {
   try {
     if (!getSettings().haptics) return false;
     if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+    // Before the first tap Chrome refuses (and logs an error): an AI's roll or the turn buzz on a phone nobody touched.
+    const ua = (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }).userActivation;
+    if (ua && !ua.hasBeenActive) return false;
     return navigator.vibrate(pattern);
   } catch {
     return false;

@@ -20,7 +20,7 @@
 // Only the server touches these (no client SDK, no security-rule access needed). The package is
 // imported lazily so web-only traffic and apps without Firestore never load it.
 import type { DocumentReference, Firestore, Transaction } from '@google-cloud/firestore';
-import { COLLECTIONS, WEB_SWITCH_DOC } from './config.ts';
+import { COLLECTIONS, MAX_LIVE_HOLDS, WEB_SWITCH_DOC } from './config.ts';
 import { giftClawEntry, giftClawStep, giftRecordOf, giftVoidStep, hasPromoLimit, liveClaims, liveHeld, promoProblem, reversalStep } from './store.ts';
 import type { AccountMeta, AccountState, ChargeInput, CreditPurchaseInput, CreditStore, GiftInput, GiftRecord, GiftVoidResult, LedgerEntry, MergeResult, PromoCode, PromoResult, PurchaseRecord, StarterOutcome, StarterRule, StarterState } from './store.ts';
 
@@ -305,11 +305,13 @@ export class FirestoreCreditStore implements CreditStore {
       const available = doc.balance - liveHeld(Object.values(holds), now.getTime());
       if (doc.owner === true) return { balance: doc.balance, available, created, ok: true, owner: true };
       const need = Math.max(1, credits);
-      const ok = available >= need;
+      // Too many running at once (see MAX_LIVE_HOLDS): busy, nothing held. A new account has none, so it is written.
+      const busy = Object.keys(holds).length >= MAX_LIVE_HOLDS;
+      const ok = !busy && available >= need;
       if (ok) holds[holdId] = { credits: need, expiresAt: now.getTime() + ttlMs };
       if (created) FirestoreCreditStore.writeCreated(tx, account, ledger, { ...doc, holds }, starter, now);
       else if (ok) tx.update(account, { holds, updatedAt: now.toISOString() });
-      return { balance: doc.balance, available: ok ? available - need : available, created, ok, owner: false };
+      return { balance: doc.balance, available: ok ? available - need : available, created, ok, owner: false, ...(busy ? { busy: true } : {}) };
     });
   }
 
@@ -356,7 +358,7 @@ export class FirestoreCreditStore implements CreditStore {
       };
       if (charge.owner) e.notDeducted = true;
       tx.create(ledger(), e);
-      return { balance };
+      return { balance, charged: charge.owner ? 0 : credits };
     });
   }
 
@@ -709,10 +711,13 @@ export class FirestoreCreditStore implements CreditStore {
     if (!keys.length) return [];
     const db = await this.db();
     // Single-field equality / in: served by Firestore's automatic index (no composite index to deploy).
-    const snap = await db.collection(COLLECTIONS.promos).where('giftBuyer', 'in', keys).limit(50).get();
+    // Sorted here (an orderBy would need a composite index): read up to 200 so "newest first, 50" is right for any
+    // buyer with fewer than 200 gifts (limit(50) before the sort could leave the newest out).
+    const snap = await db.collection(COLLECTIONS.promos).where('giftBuyer', 'in', keys).limit(200).get();
     return snap.docs
       .map((d) => giftRecordOf(d.data() as PromoCode, now))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 50);
   }
 
   async setBackupCode(key: string, codeHash: string, now: Date): Promise<void> {

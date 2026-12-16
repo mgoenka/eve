@@ -111,9 +111,11 @@ export const displayRoomName = (code: string): string => capFirst(String(code ??
 /**
  * Invisible characters a name never needs: zero-width spaces / joiners used as padding (U+200B, U+200C, U+2060,
  * U+FEFF), bidi overrides that flip how the rest of a screen reads (U+202A–U+202E, U+2066–U+2069), and control
- * characters. The emoji joiner U+200D stays ("👨‍👩‍👧").
+ * characters; direction marks (U+200E, U+200F, U+061C) that made "Asha" and "Asha‎" two seats; and blanks that look
+ * like nothing (soft hyphen U+00AD, U+180E, Hangul fillers U+115F/U+1160/U+3164/U+FFA0, braille blank U+2800), which
+ * gave a seat with an empty-looking name. The emoji joiner U+200D stays ("👨‍👩‍👧").
  */
-const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u2060\ufeff\u202a-\u202e\u2066-\u2069]/g;
+const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2060\u2800\u3164\uffa0\ufeff\u202a-\u202e\u2066-\u2069]/g;
 
 /**
  * The longest start of `text` that fits in `max` UTF-16 units (what inputs' maxLength and the servers count) without

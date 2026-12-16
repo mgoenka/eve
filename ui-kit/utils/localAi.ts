@@ -494,8 +494,14 @@ export async function runLocalFirst<T>(o: RunLocalFirstOptions<T>): Promise<T> {
 if (typeof window !== 'undefined') {
   // No probe on load (it is lazy). Once something has asked: check again when the setting is turned back on,
   // and when the page becomes visible again (a download may have finished meanwhile), at most every 30 s.
+  // Only the switch going from off to on: any other setting (sound, haptics…) re-probed and cleared the 24 h quiet
+  // guard, so Chrome logged "Unable to create a text session" again on every change.
+  let wasOn = localAiEnabled();
   subscribeSettings(() => {
-    if (probed && localAiEnabled()) {
+    const on = localAiEnabled();
+    const turnedOn = on && !wasOn;
+    wasOn = on;
+    if (probed && turnedOn) {
       unquietBrowser();
       void refreshLocalAi(true);
     }

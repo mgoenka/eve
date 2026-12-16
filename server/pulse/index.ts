@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 6af7dd5 2026-12-14T12:59:13Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION b3d01f5 2026-12-16T14:54:23Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
@@ -568,10 +568,14 @@ export function pulseRouter<R>(express: ExpressLike<R>, opts: PulseRouterOptions
       const { body, tooLarge } = await readBody(req);
       if (tooLarge) res.set("Connection", "close"); // don't read the rest of an oversized upload
       if (!target || body == null || isBotUa(req.get("user-agent"))) return;
-      if (!global.hit("all") || !perIp.hit(ipKey(req.ip))) return;
+      // Per address first: one address's refused flood must not use up the instance's shared minute (it switched the
+      // stats off for everyone else).
+      if (!perIp.hit(ipKey(req.ip)) || !global.hit("all")) return;
       const hit = parseHit(body, target.host);
       if (!hit || !admit(ipKey(req.ip), hit.d)) return;
-      await store.record(target.app, hit);
+      // A beacon the store refused (the device's DAILY_CAP) gives its place in the daily budget back: one device
+      // looping past its cap used up the instance's budget in hours.
+      if ((await store.record(target.app, hit)) === "capped") budget.n = Math.max(0, budget.n - 1);
     } catch (err) {
       console.error(`[pulse] record failed`, (err as Error)?.message);
     } finally {

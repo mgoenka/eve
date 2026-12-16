@@ -301,7 +301,9 @@ export function nativeNearbyTransport(): NearbyTransport | null {
           if (whole != null) peers.get(e.endpointId)?.deliver(whole);
         } else if (e.type === 'disconnected') { peers.get(e.endpointId)?.closed(); peers.delete(e.endpointId); joiners.delete(e.endpointId); }
       });
-      await n.host({ room, aliases: cleanAliases(room, opts?.aliases) });
+      // A host() that fails (radios off, permission refused) leaves no listener behind: each failed relay start used
+      // to keep one, and a later 'connected' for that room built a link nobody owned.
+      try { await n.host({ room, aliases: cleanAliases(room, opts?.aliases) }); } catch (e) { off(); throw e; }
       return { stop() { off(); for (const l of [...peers.values()]) l.closed(); peers.clear(); joiners.clear(); if (latestNativeOffer === mine) void n.stop(); } };
     },
     find(room, timeoutMs) {
@@ -350,6 +352,35 @@ export function nativeNearbyTransport(): NearbyTransport | null {
  * 'gone', then 'browse_done' after the timeout. Hosting or joining stops it (the shell holds one role at a time),
  * and a browse never interrupts them ('error' busy). Only the shell's own end, or stop(), ends it here.
  */
+/**
+ * A browse stopped here still gets its end from the shell (browseStop answers with browse_done), and that event
+ * arrives later, past any browse started right after (the list closed and opened, an effect re-run): that one must
+ * not take it as its own end (it stopped listening at once and showed no rooms). Each stop owes one, for a few seconds.
+ */
+const owedDones: number[] = [];
+const staleDone = new WeakSet<object>();
+let owedOff: (() => void) | null = null;
+function isStaleDone(e: NearbyEvent): boolean {
+  if (staleDone.has(e)) return true;
+  const now = Date.now();
+  while (owedDones.length && owedDones[0]! < now) owedDones.shift();
+  if (!owedDones.length) return false;
+  owedDones.shift();
+  staleDone.add(e);
+  if (!owedDones.length) {
+    owedOff?.();
+    owedOff = null;
+  }
+  return true;
+}
+/** A stop owes a browse_done: taken here even when no browse listens (else the next browse's own end looks stale). */
+function oweDone() {
+  owedDones.push(Date.now() + 5000);
+  owedOff ??= onNearby((e) => {
+    if (e.type === 'browse_done') isStaleDone(e);
+  });
+}
+
 function nativeBrowse(n: NativeNearby, onRooms: (rooms: NearbyRoomSeen[]) => void, opts?: NearbyBrowseOptions): NearbyBrowse {
   const ms = browseMs(opts?.timeoutMs);
   const rooms = new Set<string>();
@@ -360,7 +391,10 @@ function nativeBrowse(n: NativeNearby, onRooms: (rooms: NearbyRoomSeen[]) => voi
     done = true;
     clearTimeout(timer);
     off();
-    if (stopShell) void n.browseStop?.().catch(() => {});
+    if (stopShell && n.browseStop) {
+      oweDone();
+      void n.browseStop().catch(() => {});
+    }
   };
   const off = onNearby((e) => {
     if (done) return;
@@ -368,7 +402,7 @@ function nativeBrowse(n: NativeNearby, onRooms: (rooms: NearbyRoomSeen[]) => voi
       const code = seenCode(e.room);
       if (!code) return;
       if (e.type === 'seen' ? !rooms.has(code) && rooms.add(code) : rooms.delete(code)) report();
-    } else if (e.type === 'browse_done' || (e.type === 'error' && (e.message === 'browse_failed' || e.message === 'busy'))) finish(false);
+    } else if ((e.type === 'browse_done' && !isStaleDone(e)) || (e.type === 'error' && (e.message === 'browse_failed' || e.message === 'busy'))) finish(false);
   });
   // The shell ends a browse itself; this is the backstop if its end never arrives (a shell gone quiet).
   const timer = setTimeout(() => finish(true), ms + 1500);

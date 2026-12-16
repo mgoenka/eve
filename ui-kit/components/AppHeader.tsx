@@ -213,6 +213,9 @@ export function AppHeader({
       </a>
     ) : null);
   const hasLeft = leftNode !== null && leftNode !== undefined && leftNode !== false;
+  // The title button doing what the hub link beside it does (first screens: titleLabel "Apps and Games"): one Tab
+  // stop for it, the link (the button still works with a tap or click).
+  const titleDupesHub = left == null && !!hubHref && !native && titleLabel != null && titleLabel.trim().toLowerCase() === hubLabel.trim().toLowerCase();
 
   // The whole title as a tooltip, for when a crowded header cuts it with an ellipsis (string titles only).
   const fullTitle = typeof title === 'string' ? title : undefined;
@@ -268,6 +271,7 @@ export function AppHeader({
         <button
           type="button"
           onClick={onTitleClick}
+          {...(titleDupesHub ? { tabIndex: -1 } : {})}
           aria-label={titleLabel ?? (confirmBack ? 'Confirm go back' : typeof title === 'string' ? title : undefined)}
           // The gold ring spelled out (the base :focus-visible rule gives the same): a keyboard or TV remote walk
           // must see the title button even when an app's CSS resets outlines.

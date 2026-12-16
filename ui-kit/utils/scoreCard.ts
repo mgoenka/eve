@@ -145,7 +145,7 @@ export function whoLines(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, tex
     cut = i;
   }
   let at = cut;
-  for (let i = cut; i > 0; i--) if (/[\s,&/]/.test(chars[i - 1]!) || /\s/.test(chars[i] ?? '')) { at = i; break; }
+  for (let i = cut; i > 0; i--) if (/[\s,&/\-\u2010\u2013]/.test(chars[i - 1]!) || /\s/.test(chars[i] ?? '')) { at = i; break; }
   if (at <= 0) at = Math.max(1, cut);
   const first = chars.slice(0, at).join('').trimEnd();
   const rest = chars.slice(at).join('').trimStart();
@@ -202,35 +202,43 @@ function measureScoreCard(ctx: CanvasRenderingContext2D, data: ScoreCardData, fo
   const headerH = 40 + (medalR * 2 + 16) + 84 + Math.round(hsMeasured * 0.5) + 30 + (data.subline ? 52 : 0) + (story ? 40 : 18);
   const allRows = data.players || [];
   const footerH = story ? 330 : 250;
-  const statList = (data.stats || []).slice(0, 6);
-  const statRows = statList.length > 4 ? 2 : statList.length ? 1 : 0;
-  const statHasWho = statList.some((s) => s.who);
-  const statTileH = (story ? 150 : 110) + (statHasWho ? (story ? 40 : 34) : 0);
-  const statsH = statRows ? 40 + statRows * statTileH + (statRows - 1) * 16 : 0;
   const top0 = story ? 170 : 96;
   const MORE_H = 46;
-  // Rows shrink to fit (gap 16 → 10, height down to 56); past that, the lowest rows fold into "+ N more".
-  let rowGap = 16;
-  let rowsN = Math.min(8, allRows.length);
-  let moreH = allRows.length > 8 ? MORE_H : 0;
-  let avail = H - top0 - headerH - footerH - statsH - 30 - moreH;
-  let rowH = 0;
-  if (rowsN) {
-    rowH = (avail - rowGap * (rowsN - 1)) / rowsN;
-    if (rowH < 72) {
-      rowGap = 10;
+  const rowsFor = (statList: ScoreCardStat[]) => {
+    const statRows = statList.length > 4 ? 2 : statList.length ? 1 : 0;
+    const statHasWho = statList.some((s) => s.who);
+    const statTileH = (story ? 150 : 110) + (statHasWho ? (story ? 40 : 34) : 0);
+    const statsH = statRows ? 40 + statRows * statTileH + (statRows - 1) * 16 : 0;
+    // Rows shrink to fit (gap 16 → 10, height down to 56); past that, the lowest rows fold into "+ N more".
+    let rowGap = 16;
+    let rowsN = Math.min(8, allRows.length);
+    let moreH = allRows.length > 8 ? MORE_H : 0;
+    let avail = H - top0 - headerH - footerH - statsH - 30 - moreH;
+    let rowH = 0;
+    if (rowsN) {
       rowH = (avail - rowGap * (rowsN - 1)) / rowsN;
-    }
-    if (rowH < 56) {
-      if (!moreH) {
-        moreH = MORE_H;
-        avail -= MORE_H;
+      if (rowH < 72) {
+        rowGap = 10;
+        rowH = (avail - rowGap * (rowsN - 1)) / rowsN;
       }
-      rowsN = Math.max(1, Math.floor((avail + rowGap) / (56 + rowGap)));
-      rowH = 56;
+      if (rowH < 56) {
+        if (!moreH) {
+          moreH = MORE_H;
+          avail -= MORE_H;
+        }
+        rowsN = Math.max(1, Math.floor((avail + rowGap) / (56 + rowGap)));
+        rowH = 56;
+      }
+      rowH = Math.min(story ? 128 : 112, rowH);
     }
-    rowH = Math.min(story ? 128 : 112, rowH);
-  }
+    return { statList, statRows, statHasWho, statTileH, statsH, rowGap, rowsN, moreH, rowH };
+  };
+  const six = (data.stats || []).slice(0, 6);
+  let fit = rowsFor(six);
+  // Players come before highlights: a second row of tiles goes (one row of up to 4) before any player folds away.
+  if (six.length > 4 && fit.rowsN < Math.min(8, allRows.length)) fit = rowsFor(six.slice(0, 4));
+  const { statList, statRows, statHasWho, statTileH, statsH, rowGap, rowsN, rowH } = fit;
+  let { moreH } = fit;
   const moreN = allRows.length - rowsN;
   if (moreN <= 0) moreH = 0;
   const blockH = headerH + (rowsN ? rowsN * (rowH + rowGap) - rowGap : 0) + moreH + statsH;

@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION 6af7dd5 2026-12-14T12:59:12Z
+// Synced from app-platform/server-kit/backup/index.ts. Do not edit here. VERSION b3d01f5 2026-12-16T14:54:22Z
 /**
  * Backup / sync server: a private-key record store (Firestore, or memory for local runs and tests) and an Express
  * router with rate limits, size caps and one-use link codes. The client is ui-kit/utils/backup.ts; the wire format
@@ -508,7 +508,8 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
     res.status(429).json({ error: "rate_limited", retryAfter: wait });
   };
   const limit = (limiter: RateLimiter): Handler => (req, res, next) => {
-    const wait = globalPerMinute.hit("all") || limiter.hit(ipKey(req.ip));
+    // Per address first: requests one address already had refused must not use up the shared minute for everyone.
+    const wait = limiter.hit(ipKey(req.ip)) || globalPerMinute.hit("all");
     if (wait) return tooMany(res, wait);
     next();
   };
@@ -573,7 +574,7 @@ export function backupRouter<R>(express: ExpressLike<R>, opts: BackupRouterOptio
   // Live sync (docs/backup-family.md "Live sync"): a tiny "anything new?" devices ask every few seconds while open;
   // they run a full /sync only when the stamp moved. Its own limits, so it never eats into the sync budget.
   r.get("/changed", (req: Req, res: Res, next: Next) => {
-    const wait = liveGlobalPerMinute.hit("all") || livePerMinute.hit(ipKey(req.ip));
+    const wait = livePerMinute.hit(ipKey(req.ip)) || liveGlobalPerMinute.hit("all");
     if (wait) return tooMany(res, wait);
     next();
   }, async (req, res) => {

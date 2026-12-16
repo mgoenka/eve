@@ -206,13 +206,16 @@ export function createLazySocket<S>(
       if (fn === undefined && (ev === undefined || ev === 'connect' || ev === IDLE_DISCONNECT_EVENT)) addInternal(real);
       return api;
     },
-    once(ev: string, fn: Listener) { run((s) => s.once(ev, fn)); return api; },
+    // Keyed like on(): an off(ev, fn) before the client loads drops a queued once too (a React cleanup).
+    once(ev: string, fn: Listener) { run((s) => s.once(ev, fn), { kind: 'on', ev, fn }); return api; },
     emit(ev: string, ...args: unknown[]) { run((s) => s.emit(ev, ...args)); return api; },
     timeout(ms: number) { return { emit: (ev: string, ...args: unknown[]) => { run((s) => s.timeout(ms).emit(ev, ...args)); return api; } }; },
     connect() {
       wantConnected = true;
       suspended = false;
-      ensure().then((s) => { if (!s.active) s.connect(); }).catch((e) => console.error('socket.io-client failed to load', e));
+      // Only if still wanted when the client has loaded: a disconnect() in the meantime (canReachServer gave up after
+      // 3 s on a slow network and the game went local) left a connected socket with no listeners until the idle sweep.
+      ensure().then((s) => { if (wantConnected && !suspended && !s.active) s.connect(); }).catch((e) => console.error('socket.io-client failed to load', e));
       return api;
     },
     disconnect() {

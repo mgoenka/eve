@@ -30,6 +30,8 @@ export type { IconButtonProps } from './components/IconButton';
 export { Modal } from './components/Modal';
 export type { ModalProps } from './components/Modal';
 export { ConfirmDialog, useConfirm } from './components/ConfirmDialog';
+export { ActionMenu } from './components/ActionMenu';
+export type { ActionMenuItem, ActionMenuProps } from './components/ActionMenu';
 export type { ConfirmDialogProps, ConfirmOptions } from './components/ConfirmDialog';
 export { ToastProvider, useToast } from './components/Toast';
 export type { ToastApi, ToastProviderProps } from './components/Toast';
@@ -119,7 +121,9 @@ export { localDayKey, dayLabel, shiftDayKey, msUntilNextDay, formatUntil, record
 export type { DailyStreak } from './utils/daily';
 export type { UseBackedUpStateOptions } from './hooks/useBackedUpState';
 export { useMediaQuery, useIsPhone } from './hooks/useMediaQuery';
-export { useReducedMotion, prefersReducedMotion } from './hooks/useReducedMotion';
+export { useLongPress } from './hooks/useLongPress';
+export type { LongPressOptions } from './hooks/useLongPress';
+export { useReducedMotion, prefersReducedMotion, scrollBehavior } from './hooks/useReducedMotion';
 export { useOnline } from './hooks/useOnline';
 export { useWakeLock } from './hooks/useWakeLock';
 export { useLocalAi } from './hooks/useLocalAi';
@@ -182,7 +186,7 @@ export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, Nativ
 export { parseJoinCode, roomJoinUrl, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT, JOIN_OFFLINE_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
 export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, fitLength, findByName, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
-export { useBackButton, handleBack as backButtonPress, topLayer } from './hooks/useBackButton';
+export { useBackButton, handleBack as backButtonPress, topLayer, releaseBackEntry } from './hooks/useBackButton';
 export type { BackButtonOptions } from './hooks/useBackButton';
 export { useCapTyped } from './hooks/useCapTyped';
 export { registerSeatPush, notifySeats, pushConsent, setPushConsent, PUSH_CONSENT_KEY, PUSH_ALLOWED_EVENT, PUSH_CONSENT_EVENT } from './utils/pushClient';

@@ -18,6 +18,7 @@ import {
   REQUEST_ID_RE,
   REQUEST_REPLAY_MS,
   HOLD_TTL_MS,
+  HOLDS_BUSY_RETRY_S,
   NATIVE_UA_TOKEN,
   STARTER_BUDGET_SHARDS,
   STARTER_CREDITS,
@@ -696,7 +697,7 @@ export function createCredits(options: CreditsOptions) {
     try {
       await prepareWallet(wallet);
       reserved = await store.reserve(wallet.key, meta(wallet), 0, holdId, estimate, HOLD_TTL_MS, now());
-      if (!reserved.ok && wallet.kind === 'web') {
+      if (!reserved.ok && !reserved.busy && wallet.kind === 'web') {
         // This instance may still think the browser isn't linked ("not linked" is cached a minute) while another
         // instance just merged its wallet into another one: the emptied wallet refused the action. Look again once.
         const resolved = await store.resolveAccount(wallet.key);
@@ -712,6 +713,8 @@ export function createCredits(options: CreditsOptions) {
       throw new CreditsError(503, 'credits_unavailable');
     }
     const owner = reserved.owner === true;
+    // Six already running for this wallet: answered like a busy model (the client waits Retry-After and tries again).
+    if (!reserved.ok && reserved.busy) throw new CreditsError(503, 'ai_busy', { retryAfter: HOLDS_BUSY_RETRY_S, message: 'A few AI actions are still running. Trying again in a few seconds.' });
     if (!reserved.ok) throw new CreditsError(402, 'insufficient_credits', { balance: reserved.balance, available: reserved.available, needed: estimate });
 
     let value: T;
@@ -730,7 +733,7 @@ export function createCredits(options: CreditsOptions) {
     const credits = costs.reduce((s, c) => s + c.credits, 0);
     const costUsd = Math.round(costs.reduce((s, c) => s + c.usd, 0) * 1e8) / 1e8;
     try {
-      const { balance } = await store.settle(
+      const { balance, charged } = await store.settle(
         wallet.key,
         holdId,
         {
@@ -742,7 +745,8 @@ export function createCredits(options: CreditsOptions) {
         },
         at,
       );
-      return { value, charged: owner ? 0 : credits, balance };
+      // What the balance really lost (X-MG-Credits-Charged): less than the cost when the balance ran out.
+      return { value, charged: owner ? 0 : (charged ?? credits), balance };
     } catch (err) {
       // The user already has the result; the hold expires on its own. Log loudly, don't fail the request.
       console.error('[credits] settle failed for', mask(wallet.id), credits, 'credits', (err as Error)?.message);
@@ -968,7 +972,10 @@ export function createCredits(options: CreditsOptions) {
         token = res.nextPageToken;
         if (!token) break;
       }
-      await store.saveSyncCheckpoint(VOIDED_SYNC, endTime, now());
+      // Pages left over (more than 20 pages in one window): keep the old checkpoint so the next run reads them too
+      // (reversals are idempotent). Saving endTime here skipped those refunds for good.
+      if (!token) await store.saveSyncCheckpoint(VOIDED_SYNC, endTime, now());
+      else console.warn(`[credits] ${app}: Play voided purchases: more than 20 pages; the rest is read on the next run`);
     } catch (err) {
       // A failed run is tried again in ~10 minutes (any instance), not after the full 6 h; the checkpoint stays.
       await store.deferSyncRun(VOIDED_SYNC, new Date(now().getTime() + VOIDED_RETRY_MS)).catch(() => {});
@@ -1342,6 +1349,7 @@ export function createCredits(options: CreditsOptions) {
   function sendError(res: ResLike, err: unknown): boolean {
     if (!(err instanceof CreditsError)) return false;
     if (typeof err.body.balance === 'number') res.setHeader(BALANCE_HEADER, String(err.body.balance));
+    if (typeof err.body.retryAfter === 'number') res.setHeader('Retry-After', String(err.body.retryAfter));
     res.status(err.status).json(err.body);
     return true;
   }

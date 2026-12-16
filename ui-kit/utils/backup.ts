@@ -1578,11 +1578,18 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
         }
         if (fixed) {
           rows.sort((a, b) => a[1].pos - b[1].pos);
-          raw = serialize(spec, rows);
-          safeSet(spec.key, raw);
-          lastRaw.set(spec.key, raw);
-          items = itemsOf(spec, raw) ?? items;
-          announce(spec.key);
+          const next = serialize(spec, rows);
+          if (safeSet(spec.key, next)) {
+            raw = next;
+            lastRaw.set(spec.key, raw);
+            items = itemsOf(spec, raw) ?? items;
+            announce(spec.key);
+          } else {
+            // Storage full: give the repair up (what's stored stays the truth; pushing the unsaved rows would read
+            // the old data back from storage).
+            for (const rid of [...bgAdded.keys()]) if (rid.startsWith(prefix)) bgAdded.delete(rid);
+            for (const rid of [...bgDeleted.keys()]) if (rid.startsWith(prefix)) bgDeleted.delete(rid);
+          }
         }
       }
       for (const [rid, it] of items) {
@@ -1688,7 +1695,12 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
       if (spec.map) value = Object.fromEntries(ordered.map(([, it]) => [it.name ?? '', it.item]));
       else value = ordered.map(([, it]) => it.item);
       const raw = JSON.stringify(value);
-      safeSet(key, raw);
+      if (!safeSet(key, raw)) {
+        // Storage full: nothing changed here, so nothing may look changed either (seen hashes describing data that
+        // never landed made the next scan push the old items back as newest and tombstone the new ones everywhere).
+        for (const r of recs) { bgAdded.delete(r.id); bgDeleted.delete(r.id); }
+        continue;
+      }
       lastRaw.set(key, raw);
       const fresh = itemsOf(spec, raw) ?? new Map();
       const prefix = itemRecId(spec, '').slice(0, 11);

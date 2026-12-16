@@ -1,6 +1,7 @@
 /* generated from app-platform/server-kit/credits — edit there and re-sync. */
 // Storage contract for balances + append-only ledger, and an in-memory implementation
 // (tests and local runs without Firestore). The Firestore one is in firestore-store.ts.
+import { MAX_LIVE_HOLDS } from './config.ts';
 
 export type LedgerType = 'grant' | 'purchase' | 'charge' | 'reversal' | 'merge';
 
@@ -308,10 +309,14 @@ export interface CreditStore {
     reason: string,
     now: Date,
   ): Promise<{ reversed: number; balance: number; account: string } | null>;
-  /** Hold `credits` if available >= credits (and > 0). Creates the account first if needed. Owner wallets: ok, no hold. */
-  reserve(key: string, meta: AccountMeta, starter: number, holdId: string, credits: number, ttlMs: number, now: Date): Promise<AccountState & { ok: boolean }>;
+  /**
+   * Hold `credits` if available >= credits (and > 0). Creates the account first if needed. Owner wallets: ok, no hold.
+   * A wallet with MAX_LIVE_HOLDS actions already running: not ok, busy (nothing held).
+   */
+  reserve(key: string, meta: AccountMeta, starter: number, holdId: string, credits: number, ttlMs: number, now: Date): Promise<AccountState & { ok: boolean; busy?: boolean }>;
   /** Drop the hold and charge the actual cost, capped at the balance (it stops at 0; the overrun is absorbed). */
-  settle(key: string, holdId: string, charge: ChargeInput, now: Date): Promise<{ balance: number }>;
+  /** `charged`: what the balance really lost (less than charge.credits when the balance ran out: the overrun is absorbed). */
+  settle(key: string, holdId: string, charge: ChargeInput, now: Date): Promise<{ balance: number; charged?: number }>;
   /** Drop the hold without charging (failed action / cached result). */
   release(key: string, holdId: string): Promise<{ balance: number }>;
   /** Idempotent on purchaseKey and every secondary key: credits at most once. */
@@ -542,6 +547,7 @@ export class MemoryCreditStore implements CreditStore {
     const { acc, created } = this.ensureSync(key, meta, starter, now);
     const s = this.state(acc, created, now);
     if (s.owner) return { ...s, ok: true };
+    if (acc.holds.size >= MAX_LIVE_HOLDS) return { ...s, ok: false, busy: true };
     const need = Math.max(1, credits);
     if (s.available < need) return { ...s, ok: false };
     acc.holds.set(holdId, { credits: need, expiresAt: now.getTime() + ttlMs });
@@ -577,7 +583,7 @@ export class MemoryCreditStore implements CreditStore {
       calls: charge.calls ?? [],
       ...(charge.owner ? { notDeducted: true } : {}),
     });
-    return { balance: acc.balance };
+    return { balance: acc.balance, charged: charge.owner ? 0 : credits };
   }
 
   async release(key: string, holdId: string) {

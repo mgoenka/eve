@@ -66,6 +66,8 @@ export {
   tipCredits,
   tipPack,
   normalizeBackupCode,
+  MAX_LIVE_HOLDS,
+  HOLDS_BUSY_RETRY_S,
 } from './config.ts';
 export type { PackId, PackInfo, PaymentProvider } from './config.ts';
 export { PRICE_TABLE, PRICING_SOURCE, costOfCall, creditsForUsd, estimateCredits, usageOf, groundedRequestsOf, searchQueriesOf } from './pricing.ts';

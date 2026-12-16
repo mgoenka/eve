@@ -18,3 +18,12 @@ export function prefersReducedMotion(): boolean {
     return false;
   }
 }
+
+/**
+ * The behavior for a JS scroll (scrollIntoView / scrollTo): 'smooth' unless reduced motion is on. A JS behavior
+ * overrides CSS, so the kit's `scroll-behavior: auto` for "Reduce motion" can't stop `behavior: 'smooth'`.
+ *   el.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() })
+ */
+export function scrollBehavior(): ScrollBehavior {
+  return prefersReducedMotion() ? 'auto' : 'smooth';
+}

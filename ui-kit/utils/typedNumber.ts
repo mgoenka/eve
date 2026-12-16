@@ -5,12 +5,14 @@
 
 /**
  * The whole number a person typed or pasted, clamped to min…max, or null to keep the old value (empty, only a
- * sign, no digits). Reads the first number in the text: "Ɱ500" → 500, "1,000" → 1000, "abc12x" → 12,
+ * sign, no digits). Reads the first number in the text: "Ɱ500" → 500, "1,000" → 1000, "1,00,000" → 100000, "abc12x" → 12,
  * "−5" (a typographic minus) → −5, "1e3" → 1, "2.6" → 3.
  */
 export function parseTypedNumber(text: string, min: number, max: number): number | null {
   const t = String(text ?? '')
     .replace(/[−‒–—﹣－]/g, '-')
+    // Indian grouping (lakh/crore: "1,00,000", what formatMojo writes for en-IN) before the groups of three.
+    .replace(/(?<![\d,])\d{1,3}(?:,\d{2})+,\d{3}(?!\d)/g, (g) => g.replace(/,/g, ''))
     .replace(/(\d)[,  ' _](?=\d{3}(?!\d))/g, '$1');
   const m = /-?\d+(?:\.\d+)?|-?\.\d+/.exec(t);
   if (!m) return null;

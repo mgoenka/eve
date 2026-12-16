@@ -184,6 +184,15 @@ export function packById(id: unknown, provider: PaymentProvider = 'play'): PackI
 /** How long a pre-check hold on an estimate lives if the process dies before settling. */
 export const HOLD_TTL_MS = 5 * 60_000;
 
+/**
+ * AI actions one wallet may have running at once. Each holds only its estimate and pays its real cost after, so a
+ * burst of parallel actions all fit the balance up front and then cost more than it (the overrun is never charged).
+ * Past this many the next one is answered ai_busy (503 + Retry-After), like a busy model.
+ */
+export const MAX_LIVE_HOLDS = 6;
+/** Retry-After (seconds) for a wallet at MAX_LIVE_HOLDS. */
+export const HOLDS_BUSY_RETRY_S = 3;
+
 /** User agent token the Android/iOS wrappers append ("MohitGoenkaApp/Android"). */
 export const NATIVE_UA_TOKEN = 'MohitGoenkaApp/';
 

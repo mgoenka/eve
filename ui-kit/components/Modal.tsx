@@ -71,6 +71,10 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null || el === document.activeElement);
 }
 
+// This dialog's own backdrop (not a dialog opened from it: React bubbles portalled events up to this one too).
+const isBackdrop = (target: EventTarget, wrapper: EventTarget) =>
+  target === wrapper || (target instanceof Element && target.parentElement === wrapper && target.hasAttribute('data-mg-backdrop'));
+
 /**
  * Accessible modal: portal to <body>, focus trap, Esc, backdrop click, scroll lock, internal scroll,
  * bottom sheet on phones, 100dvh-safe and safe-area aware.
@@ -101,6 +105,7 @@ export function Modal({
   const bodyRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const pressedOutside = useRef(false);
   const titleId = id + '-title';
   const descId = id + '-desc';
 
@@ -170,11 +175,17 @@ export function Modal({
   return createPortal(
     <div
       className={cx('fixed inset-0 z-[300] flex justify-center', sheet ? 'items-end sm:items-center' : 'items-center', 'sm:p-4 md:p-6', !sheet && 'p-3')}
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onCloseRef.current();
+      // A tap outside the panel closes it: on the click (closing on the press let the tap's click land on whatever was
+      // under the dialog), and only when the press began outside too (a drag out of a field doesn't close it). The
+      // backdrop is a child that covers the whole wrapper, so the target is either.
+      onMouseDown={(e) => { pressedOutside.current = closeOnBackdrop && isBackdrop(e.target, e.currentTarget); }}
+      onClick={(e) => {
+        const outside = pressedOutside.current && isBackdrop(e.target, e.currentTarget);
+        pressedOutside.current = false;
+        if (closeOnBackdrop && outside) onCloseRef.current();
       }}
     >
-      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm animate-mg-backdrop" aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm animate-mg-backdrop" aria-hidden="true" data-mg-backdrop="" />
       <div
         ref={panelRef}
         role={role}

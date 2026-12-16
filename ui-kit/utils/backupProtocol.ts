@@ -54,7 +54,12 @@ export const LIMITS = {
   responseBytes: 3_000_000,
 } as const;
 
-export const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+/**
+ * A record id. Never one Firestore reserves (`__name__`: the whole push failed with INVALID_ARGUMENT and the space was
+ * stuck retrying) or an Object.prototype name (`constructor`, `toString`…: the client keeps records in a plain object,
+ * so the record vanished or replaced the prototype).
+ */
+export const ID_RE = /^(?!__.*__$)(?!(?:constructor|hasOwnProperty|isPrototypeOf|propertyIsEnumerable|toLocaleString|toString|valueOf)$)[A-Za-z0-9_-]{6,64}$/;
 export const KIND_RE = /^[a-z][A-Za-z0-9_-]{0,31}$/;
 export const APP_RE = /^[a-z][a-z0-9-]{1,30}$/;
 

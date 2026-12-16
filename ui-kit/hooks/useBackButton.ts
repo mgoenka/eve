@@ -42,6 +42,9 @@ let installed = 0;
 let skipNextPop = false;
 let queued = false;
 let armedUntil = 0;
+/** releaseBackEntry() in flight (1), or done and waiting for the app's next options (2): no new entry meanwhile. */
+let releasing: 0 | 1 | 2 = 0;
+let releaseTimer: ReturnType<typeof setTimeout> | 0 = 0;
 const stuck = new WeakSet<Element>();
 let teardown: (() => void) | null = null;
 
@@ -122,12 +125,36 @@ function hint(text: string) {
   el.dataset.t = String(window.setTimeout(() => el?.remove(), 3000));
 }
 
+/** The "Press Back again" line comes off (and the second press is forgotten) once the screen it was about changes. */
+function clearHint() {
+  armedUntil = 0;
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById(HINT_ID);
+  if (!el) return;
+  window.clearTimeout(Number(el.dataset.t || 0));
+  el.remove();
+}
+
+/** New options from the app (each render): a different screen drops a pending "Press Back again". */
+let seen: BackButtonOptions | null = null;
+function setOptions(next: BackButtonOptions) {
+  const prev = seen;
+  seen = next;
+  options = next;
+  if (armedUntil && prev && (next.atHome || !next.confirmLeave || next.confirmLeave !== prev.confirmLeave)) clearHint();
+  if (releasing === 2) {
+    releasing = 0;
+    if (releaseTimer) clearTimeout(releaseTimer);
+    releaseTimer = 0;
+  }
+}
+
 const needsEntry = () => !!topLayer() || !(options?.atHome ?? true);
 
 function sync() {
   queued = false;
   if (skipNextPop || !options) return;
-  const need = needsEntry();
+  const need = needsEntry() && !releasing;
   const have = ourEntry(history.state);
   try {
     if (need && !have) {
@@ -167,8 +194,7 @@ export function handleBack(): boolean {
     hint(o.confirmLeave);
     return true;
   }
-  armedUntil = 0;
-  document.getElementById(HINT_ID)?.remove();
+  clearHint();
   o.goHome?.();
   return true;
 }
@@ -191,6 +217,7 @@ function onPop(e: PopStateEvent) {
     const i = navIndex();
     const back = i >= 0 && baseIndex >= 0 ? i <= baseIndex : !baseHref || location.href === baseHref;
     if (back) handleBack();
+    else clearHint(); // a route change: the screen the hint was about is gone
   } else if (!was && nowOurs && !needsEntry()) {
     // Landed on an old entry of ours with nothing to close (a route changed under it): step past it.
     skipNextPop = true;
@@ -245,9 +272,64 @@ function install() {
   };
 }
 
+/**
+ * Take the Back entry off now, before the page changes its history itself: a form's own Save / Cancel that then
+ * navigates (pushState / replaceState) right after going clean. Without it the entry comes off on the next animation
+ * frame, which can land after that navigation and undo it (a frame ~700 ms late in a busy or hidden page). Resolves
+ * once the entry is gone (on its popstate; at once when there is none). Until the app's next render no new entry is
+ * put on, so the navigation that follows sits where the entry was.
+ *
+ *   setFormDirty(false); await releaseBackEntry(); navigate('/bills');
+ */
+export function releaseBackEntry(timeoutMs = 1000): Promise<void> {
+  if (typeof window === 'undefined' || typeof history === 'undefined') return Promise.resolve();
+  releasing = 1;
+  if (releaseTimer) clearTimeout(releaseTimer);
+  releaseTimer = 0;
+  const finish = () => {
+    releasing = 2;
+    // No render comes (nothing changed on screen): look again after a while, as usual.
+    releaseTimer = setTimeout(() => {
+      releaseTimer = 0;
+      if (releasing === 2) releasing = 0;
+      schedule();
+    }, 1000);
+  };
+  const ours = ourEntry(history.state);
+  if (!ours && !skipNextPop) {
+    finish();
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let t: ReturnType<typeof setTimeout> | 0 = 0;
+    const done = () => {
+      window.removeEventListener('popstate', done);
+      if (t) clearTimeout(t);
+      // No popstate came (history.back() did nothing here): don't swallow the next real Back.
+      if (skipNextPop && ourEntry(history.state)) skipNextPop = false;
+      finish();
+      resolve();
+    };
+    // Added before the back() so it runs after the hook's own popstate handler (installed earlier).
+    window.addEventListener('popstate', done);
+    t = setTimeout(done, timeoutMs);
+    if (ours && !skipNextPop) {
+      skipNextPop = true;
+      try {
+        history.back();
+      } catch {
+        skipNextPop = false;
+        done();
+      }
+    }
+  });
+}
+
 /** Tests (no React): install with these options; returns the uninstall function. */
 export function __installBackButtonForTests(opts: BackButtonOptions): () => void {
   options = opts;
+  seen = opts;
+  releasing = 0;
   const off = install();
   return () => {
     off();
@@ -257,12 +339,15 @@ export function __installBackButtonForTests(opts: BackButtonOptions): () => void
     skipNextPop = false;
     queued = false;
     armedUntil = 0;
+    releasing = 0;
+    if (releaseTimer) clearTimeout(releaseTimer);
+    releaseTimer = 0;
   };
 }
 
 /** Tests: change the options of an installed guard (what a re-render does). */
 export function __setBackButtonOptionsForTests(opts: BackButtonOptions): void {
-  options = opts;
+  setOptions(opts);
   schedule();
 }
 
@@ -277,11 +362,12 @@ export function useBackButton(opts: BackButtonOptions): void {
         teardown?.();
         teardown = null;
         options = null;
+        seen = null;
       }
     };
   }, []);
   useEffect(() => {
-    options = ref.current;
+    setOptions(ref.current);
     schedule();
   });
 }

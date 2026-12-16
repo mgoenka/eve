@@ -90,10 +90,14 @@ export function recordDailyPlay(streak: DailyStreak | null | undefined, day: str
   return { last: day, count, best: Math.max(s.best ?? 0, count) };
 }
 
-/** Days in a row as of `today`: still counting if they played today or yesterday, else 0. */
+/**
+ * Days in a row as of `today`: still counting if they played today or yesterday, else 0. A last play one day ahead
+ * also counts (a synced device east of here, already past midnight, or a flight west: mergeStreaks and recordDailyPlay
+ * keep that day, so showing 0 here read as a lost streak).
+ */
 export function currentStreak(streak: DailyStreak | null | undefined, today: string = localDayKey()): number {
   const s = clean(streak);
-  return s.last === today || s.last === shiftDayKey(today, -1) ? s.count : 0;
+  return s.last === today || s.last === shiftDayKey(today, -1) || s.last === shiftDayKey(today, 1) ? s.count : 0;
 }
 
 /**
