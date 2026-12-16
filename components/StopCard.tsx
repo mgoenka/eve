@@ -3,7 +3,7 @@ import type { ExperienceStop, StopKind } from '../types';
 import { STOP_KINDS } from '../constants';
 import { buildReservationLinks } from '../lib/reservations';
 import { walkingDirectionsUrl } from '../lib/itinerary';
-import { DeleteIcon, ExternalLinkIcon, ImageIcon, ReportContentButton, SparklesIcon, RetryIcon, openCreditsSheet } from '../ui-kit';
+import { DeleteIcon, ExternalLinkIcon, ImageIcon, ReportContentButton, ShuffleIcon, SparklesIcon, RetryIcon, openCreditsSheet } from '../ui-kit';
 
 interface Props {
   stop: ExperienceStop;
@@ -25,6 +25,8 @@ interface Props {
   /** Trade places with the next stop (free, offline); `nextName` names it for the button's label. */
   onSwapNext?: () => void;
   nextName?: string;
+  /** Ask Eve for a different place of the same kind for this stop only. */
+  onReplace?: () => void;
 }
 
 const RESERVABLE_KINDS: StopKind[] = ['dinner', 'dessert', 'drink', 'live_music'];
@@ -53,7 +55,7 @@ const KIND_GRADIENTS: Record<StopKind, { from: string; via: string; to: string }
   activity: { from: 'from-emerald-500/25', via: 'via-teal-500/25', to: 'to-amber-400/25' },
 };
 
-export function StopCard({ stop, index, city, whenISO, startTime, party, prevName, highlighted, dimmed, onRetryImage, onShowImage, onRemove, onSwapNext, nextName }: Props) {
+export function StopCard({ stop, index, city, whenISO, startTime, party, prevName, highlighted, dimmed, onRetryImage, onShowImage, onRemove, onSwapNext, nextName, onReplace }: Props) {
   const kindMeta = STOP_KINDS.find((k) => k.kind === stop.kind);
   const grad = KIND_GRADIENTS[stop.kind] || KIND_GRADIENTS.dinner;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stop.name} ${city || ''}`.trim())}`;
@@ -81,7 +83,9 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, prevNam
 
   return (
     <article
-      className={`relative rounded-3xl overflow-hidden border bg-white/[0.04] backdrop-blur animate-fade-in-up shadow-[0_8px_40px_rgba(26,13,46,0.5)] transition-all duration-500 ${
+      // Landscape phones (short screens) and TVs: the picture sits beside the text, so a card's name and time are in view
+      // with it (a full-width 16:10 picture alone was taller than the screen).
+      className={`relative rounded-3xl overflow-hidden border bg-white/[0.04] backdrop-blur animate-fade-in-up [@media(max-height:500px)]:grid [@media(max-height:500px)]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] in-[.mg-tv]:grid in-[.mg-tv]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] shadow-[0_8px_40px_rgba(26,13,46,0.5)] transition-all duration-500 ${
         highlighted
           ? 'border-eve-gold/80 ring-2 ring-eve-gold/45 scale-[1.02] shadow-[0_0_60px_rgba(245,216,150,0.35)]'
           : dimmed
@@ -90,7 +94,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, prevNam
       }`}
       style={{ animationDelay: `${index * 120}ms` }}
     >
-      <div className="aspect-[16/10] relative overflow-hidden bg-eve-ink">
+      <div className="aspect-[16/10] [@media(max-height:500px)]:aspect-auto [@media(max-height:500px)]:min-h-56 in-[.mg-tv]:aspect-auto in-[.mg-tv]:min-h-56 relative overflow-hidden bg-eve-ink">
         {/* Per-kind food / scene photograph — visible only until the AI image
             arrives. Hidden via stop.imageData check below so it can never
             mislead the viewer about what Eve actually produced. */}
@@ -189,7 +193,7 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, prevNam
         )}
 
         {/* Top labels */}
-        <div className="absolute top-3 left-3 inline-flex items-center gap-2 z-10">
+        <div className="absolute top-3 left-3 right-12 flex flex-wrap items-center gap-2 z-10">
           <span className="px-2.5 py-1 rounded-full bg-eve-ink/85 backdrop-blur text-xs font-bold tracking-wide text-eve-gold border border-eve-gold/40">
             Stop {index + 1}
           </span>
@@ -273,6 +277,17 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, prevNam
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {onReplace && (
+              <button
+                type="button"
+                onClick={onReplace}
+                aria-label={`Another place instead of ${stop.name}`}
+                title="Another place like this"
+                className="hit-44 relative inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/15 hover:border-eve-gold/50 text-eve-cream/60 hover:text-eve-gold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
+              >
+                <ShuffleIcon size={12} />
+              </button>
+            )}
             {onSwapNext && (
               <button
                 type="button"

@@ -46,6 +46,8 @@ import {
   saveEvening,
   removeEvening,
   sanitizeEvening,
+  toggleKept,
+  MAX_KEPT,
 } from '../services/savedEvenings';
 import type { SavedEvening } from '../services/savedEvenings';
 import { BackupModal, useBackupEntry } from '../ui-kit/components/BackupModal';
@@ -58,14 +60,14 @@ import { isEcho } from '../lib/evePrompts';
 import { applyIntent } from '../lib/intentForm';
 import { eveningIcs } from '../lib/ics';
 import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
-import { LATE_MINUTES, MIN_STOPS, earlierStart, hhmm, removeStop, retimeEvening, runLate, startMinutes, swapStops } from '../lib/planEdit';
+import { DEFAULT_START, LATE_MINUTES, MIN_STOPS, earlierStart, formDay, formStart, hhmm, removeStop, replaceOne, replaceStopMessage, retimeEvening, runLate, startMinutes, swapStops } from '../lib/planEdit';
 import { StopCard } from './StopCard';
 import { bookingSlot, openTableUrl } from '../lib/reservations';
 import { NumberField } from './NumberField';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, ReportContentButton, SparklesIcon, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
-import { CalendarPlusIcon, CheckIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
+import { CalendarPlusIcon, CheckIcon, StarIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
   onSwitchToRestaurant: () => void;
@@ -122,6 +124,8 @@ function todayISO(): string {
 }
 
 function formatDate(iso: string): string {
+  // A cleared or half-typed date field plans for today: say so (it used to read "Invalid Date").
+  if (!isDayISO(iso)) iso = todayISO();
   const d = new Date(iso + 'T18:00:00');
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -1119,6 +1123,11 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         .catch(() => []);
 
       let skeleton: Awaited<ReturnType<typeof planSkeleton>>;
+      // A cleared (or past, typed) date plans for today, a cleared start time for 7:30 PM; the form shows what was used.
+      const useWhen = formDay(whenISO, todayISO());
+      const useStart = formStart(startTime);
+      if (useWhen !== whenISO) setWhenISO(useWhen);
+      if (useStart !== startTime) setStartTime(useStart);
       const request = {
         city: useCity,
         vibe: useVibe,
@@ -1127,8 +1136,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         budgetPerPersonUSD: useBudget,
         freeText: useFreeText || 'Eve, surprise me.',
         cuisinePref: useCuisine,
-        whenISO,
-        startTime,
+        whenISO: useWhen,
+        startTime: useStart,
         durationHours,
         // "Tonight" is the visitor's tonight, whatever time zone the server runs in.
         todayISO: todayISO(),
@@ -1776,7 +1785,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   // A chip (adjust) keeps the stops' number, order, kinds, area and vibe and only swaps or adjusts stops.
   const refineEvening = useCallback(async (
     msg: string,
-    opts: { adjust?: boolean; budgetPerPerson?: number; dietary?: DietaryPreference[]; shown?: string; voice?: boolean; startTime?: string } = {}
+    opts: { adjust?: boolean; budgetPerPerson?: number; dietary?: DietaryPreference[]; shown?: string; voice?: boolean; startTime?: string; only?: number } = {}
   ) => {
     // The ref, not only the state: two taps in the same frame (a chip double-tap) would both see refining false
     // and send two charged changes.
@@ -1808,6 +1817,15 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       });
       if (cancelRef.current) return;
 
+      // "Another place" for one stop: only that card may change (the others keep their places and pictures).
+      const only = opts.only;
+      const onlyPick = only !== undefined ? result.stops?.[only] : undefined;
+      const onlyChanged = only !== undefined && !!onlyPick && replaceOne(before, only, { ...before[only]!, ...onlyPick, kind: before[only]!.kind } as ExperienceStop) !== before;
+      if (only !== undefined && !onlyChanged) {
+        setChatHistory((h) => [...h, { role: 'eve', text: `I couldn\u2019t find a better ${before[only]?.name ? `place than ${before[only]!.name}` : 'place'} just now. Try again, or tell me what you\u2019d like instead.` }]);
+        return;
+      }
+
       setChatHistory((h) => [...h, { role: 'eve', text: result.spokenReply, ai: true }]);
       if (result.spokenReply) {
         if (opts.voice) {
@@ -1817,9 +1835,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       }
 
       if (result.stops?.length) {
-        const title = result.title || planTitle;
+        // One stop swapped for another place keeps the evening's name.
+        const title = (only === undefined && result.title) || planTitle;
         setPlanTitle(title);
-        const newStops: ExperienceStop[] = result.stops.map((s) => {
+        const mapped: ExperienceStop[] = result.stops.map((s) => {
           const fresh: ExperienceStop = {
             kind: s.kind as any,
             name: s.name,
@@ -1845,7 +1864,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               : {}),
           };
         });
-        setStops(newStops);
+        const finalStops: ExperienceStop[] =
+          only !== undefined ? replaceOne(before, only, { ...mapped[only]!, kind: before[only]!.kind }) : mapped;
+        setStops(finalStops);
         trackPulse('use', 'tweak');
         // The old narration and send-off describe the old evening: drop them until the new ones arrive.
         setNarrationAudio(null);
@@ -1861,7 +1882,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
 
         loadStory({
           title,
-          stops: newStops.map((s) => ({
+          stops: finalStops.map((s) => ({
             name: s.name,
             kind: s.kind,
             oneLineVibe: s.oneLineVibe,
@@ -1877,8 +1898,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           .catch(() => {});
 
         // First stop's picture automatically (unless it kept one), the rest on tap.
-        await paintFirstStop(newStops, city, vibe);
-        void loadNarrationAndOutro(title, newStops, city, vibe);
+        await paintFirstStop(finalStops, city, vibe);
+        void loadNarrationAndOutro(title, finalStops, city, vibe);
       }
     } catch (err: any) {
       setChatHistory((h) => [
@@ -1895,6 +1916,18 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   }, [refining, stops, vibe, city, dietary, party, budgetPerPerson, planTitle, speakAsEve, speakAsEveAndWait, paintFirstStop, loadNarrationAndOutro, loadStory, toast]);
 
   refineEveningRef.current = refineEvening;
+
+  // "Another place" on a card: Eve finds a different real venue of the same kind for that stop only (an AI change,
+  // like a tweak chip); every other stop keeps its place and picture, and the times follow.
+  const replaceStopAt = useCallback(
+    (i: number) => {
+      const st = stops[i];
+      if (!st || refining || phase !== 'ready') return;
+      trackPulse('use', 'another-place');
+      void refineEvening(replaceStopMessage(stops, i), { adjust: true, only: i, shown: `Another place instead of ${st.name}` });
+    },
+    [stops, refining, phase, refineEvening],
+  );
 
   // Remove a stop from the evening, free and offline (no AI): the later stops move up, Undo puts it back. Her story
   // and narration described the old evening, so they go; the story is written again the way it is after a tweak.
@@ -2565,6 +2598,21 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                       </span>
                     </button>
                     <button
+                      onClick={() => {
+                        const next = toggleKept(e.id);
+                        if (next) {
+                          setRecentEvenings(next);
+                          if (!e.kept) trackPulse('use', 'keep-evening');
+                        } else toast.info(`You can keep ${MAX_KEPT} evenings. Unstar one to keep this one.`, { id: 'eve-keep' });
+                      }}
+                      aria-pressed={!!e.kept}
+                      className={`hit-44 relative px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-eve-gold ${e.kept ? 'text-eve-gold' : 'text-eve-cream/45 hover:text-eve-gold'}`}
+                      aria-label={`Keep "${e.title}" on the list`}
+                      title={e.kept ? 'Kept: stays on the list' : 'Keep on the list'}
+                    >
+                      <StarIcon size={13} fill={e.kept ? 'currentColor' : 'none'} />
+                    </button>
+                    <button
                       onClick={() => setRecentEvenings(removeEvening(e.id))}
                       className="hit-44 relative px-2.5 rounded-r-full text-eve-cream/45 hover:text-eve-rose outline-none focus-visible:ring-2 focus-visible:ring-eve-gold"
                       aria-label={`Remove "${e.title}" from recent evenings`}
@@ -2672,6 +2720,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     value={whenISO}
                     min={todayISO()}
                     onChange={(e) => setWhenISO(e.target.value)}
+                    onBlur={(e) => {
+                      if (!isDayISO(e.target.value)) setWhenISO(todayISO());
+                    }}
                     className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base text-eve-cream"
                   />
                 </div>
@@ -2695,6 +2746,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     aria-label="Start time"
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
+                    onBlur={(e) => {
+                      if (startMinutes(e.target.value) === null) setStartTime(DEFAULT_START);
+                    }}
                     className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base text-eve-cream"
                   />
                 </div>
@@ -2716,9 +2770,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     // 44 px tall to touch (was the 16 px native slider); the margins keep the track where it was.
                     className="block w-full h-11 m-0 -mb-3 accent-eve-gold"
                   />
-                  <div className="pointer-events-none flex justify-between text-[11px] text-eve-cream/55 italic font-serif mt-1">
+                  {/* 4h sits where 4 is on the 1.5–8 h track (it was drawn at the middle, which is 4.75 h). */}
+                  <div className="pointer-events-none relative flex justify-between text-[11px] text-eve-cream/55 italic font-serif mt-1">
                     <span>1.5h</span>
-                    <span>4h</span>
+                    <span className="absolute -translate-x-1/2" style={{ left: `calc(8px + ${(4 - 1.5) / (8 - 1.5)} * (100% - 16px))` }}>4h</span>
                     <span>8h</span>
                   </div>
                 </div>
@@ -3168,7 +3223,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
             <div className="space-y-6" aria-hidden="true">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="rounded-3xl overflow-hidden border border-white/10 bg-white/[0.03]">
-                  <div className="aspect-[16/10] bg-gradient-to-br from-eve-plum/40 via-eve-ink-soft to-eve-plum/30 animate-pulse" />
+                  <div className="aspect-[16/10] [@media(max-height:500px)]:aspect-[21/9] bg-gradient-to-br from-eve-plum/40 via-eve-ink-soft to-eve-plum/30 animate-pulse" />
                   <div className="p-5 space-y-3">
                     <div className="h-6 w-2/3 rounded-lg bg-white/[0.07] animate-pulse" />
                     <div className="h-4 w-full rounded-lg bg-white/[0.05] animate-pulse" />
@@ -3216,6 +3271,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   dimmed={walkingIdx >= 0 && highlightedStopIdx >= 0 && highlightedStopIdx !== i}
                   onRetryImage={() => paintStop(stop, i, city, vibe)}
                   onShowImage={() => paintStop(stop, i, city, vibe)}
+                  {...(canEditStops ? { onReplace: () => replaceStopAt(i) } : {})}
                   {...(canRemoveStops ? { onRemove: () => removeStopAt(i) } : {})}
                   {...(canEditStops && i < stops.length - 1 ? { onSwapNext: () => swapStopAt(i), nextName: stops[i + 1]!.name } : {})}
                 />

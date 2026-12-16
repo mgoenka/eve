@@ -75,3 +75,27 @@ test('running late: before the evening everything starts later; at a stop you st
   const odd = stops.map((s) => ({ ...s, approxArrival: 'later' }));
   assert.equal(runLate(odd, { state: 'soon', stop: 0 }), odd);
 });
+
+test('form date and start time: a cleared, partial or past value plans for today at 7:30 PM', async () => {
+  const { formDay, formStart } = await import('./planEdit');
+  assert.equal(formDay('', '2026-12-16'), '2026-12-16');
+  assert.equal(formDay('2026-12-1', '2026-12-16'), '2026-12-16');
+  assert.equal(formDay('2026-12-10', '2026-12-16'), '2026-12-16');
+  assert.equal(formDay('2026-12-20', '2026-12-16'), '2026-12-20');
+  assert.equal(formStart(''), '19:30');
+  assert.equal(formStart('18:05'), '18:05');
+});
+
+test('Another place: only that stop changes, the rest keep their place and the times follow', async () => {
+  const { replaceOne, replaceStopMessage } = await import('./planEdit');
+  const pick = { name: 'Sweet Spot', approxArrival: '11:55 PM', durationMinutes: 45, walkMinutesFromPrev: 5 };
+  assert.deepEqual(view(replaceOne(stops, 1, pick)), ['7:30 PM Dinner +0', '8:35 PM Sweet Spot +5', '9:30 PM Drinks +10', '10:40 PM Walk +10']);
+  // The same place (any case), no answer or an empty name: nothing changes.
+  assert.equal(replaceOne(stops, 1, { ...pick, name: 'dessert' }), stops);
+  assert.equal(replaceOne(stops, 1, undefined), stops);
+  assert.equal(replaceOne(stops, 9, pick), stops);
+  // The first stop keeps the evening's start.
+  assert.deepEqual(view(replaceOne(stops, 0, pick)).slice(0, 2), ['7:30 PM Sweet Spot +0', '8:25 PM Dessert +10']);
+  assert.match(replaceStopMessage([{ name: 'Bar X', kind: 'drink' }, { name: 'Gelato', kind: 'dessert' }], 1), /Stop 2 \(Gelato\).*dessert place.*every other stop exactly/);
+  assert.equal(replaceStopMessage([], 0), '');
+});

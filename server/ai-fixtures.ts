@@ -21,7 +21,11 @@ registerAiFixture(({ prompt }) => {
     return { title: 'Test Evening (free AI test mode)', stops: stops(Number(prompt.match(/Plan exactly (\d+) stops/)?.[1]) || 3) };
   }
   if (prompt.includes("You're refining a")) {
-    return { spokenReply: 'Test answer (free AI test mode).', title: 'Test Evening (free AI test mode)', stops: stops(3) };
+    // A tweak returns as many stops as the plan had; "Another place" (Swap only Stop N) names a new venue there.
+    const n = Number(prompt.match(/Return exactly (\d+) stops/)?.[1]) || 3;
+    const swap = Number(prompt.match(/Swap only Stop (\d+)/)?.[1]) || 0;
+    const list = stops(n).map((s, i) => (i + 1 === swap ? { ...s, name: `Test Venue ${i + 1}B` } : s));
+    return { spokenReply: 'Test answer (free AI test mode).', title: 'Test Evening (free AI test mode)', stops: list };
   }
   if (prompt.includes('You are a culinary intelligence agent')) {
     return {

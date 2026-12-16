@@ -106,3 +106,48 @@ export function runLate<T extends TimedStop>(
       : { ...s, walkMinutesFromPrev: Math.min(240, Math.max(0, s.walkMinutesFromPrev || 0) + minutes) };
   return normalizeArrivals(next, stops[0]!.approxArrival);
 }
+
+/** The form's start time for a new plan: what is typed when it reads as a time, else 7:30 PM (a cleared time field). */
+export const DEFAULT_START = '19:30';
+export function formStart(startTime: string): string {
+  return parseClock(startTime) !== null ? startTime : DEFAULT_START;
+}
+
+/**
+ * The day a new plan is for: the form's date when it is a whole date from `today` on (a cleared date field, a date
+ * still being typed or a past date typed past the picker's minimum all mean today).
+ */
+export function formDay(whenISO: string, today: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(whenISO) && whenISO >= today ? whenISO : today;
+}
+
+const KIND_WORDS: Record<string, string> = {
+  dinner: 'dinner place',
+  dessert: 'dessert place',
+  drink: 'bar',
+  walk: 'walk',
+  live_music: 'live music venue',
+  view: 'view',
+  activity: 'activity',
+};
+
+/** What "Another place" asks Eve: a different real venue of the same kind for one stop, nothing else changed. */
+export function replaceStopMessage(stops: { name: string; kind: string }[], index: number): string {
+  const s = stops[index];
+  if (!s) return '';
+  const what = KIND_WORDS[s.kind] || 'place';
+  return `Swap only Stop ${index + 1} (${s.name}) for a different real ${what} nearby that fits this evening just as well. Keep every other stop exactly as it is, with the same names.`;
+}
+
+/**
+ * The evening with only stop `index` taken from Eve's answer (`pick`), whatever else her answer changed: every other
+ * stop stays as it was (pictures and all), and the times are worked out again from the evening's own start.
+ * Returns the same list when there is no pick or she named the same place.
+ */
+export function replaceOne<T extends TimedStop & { name: string }>(stops: T[], index: number, pick: T | undefined): T[] {
+  const old = stops[index];
+  if (!old || !pick || !pick.name.trim() || pick.name.trim().toLowerCase() === old.name.trim().toLowerCase()) return stops;
+  const next = stops.slice();
+  next[index] = { ...pick, walkMinutesFromPrev: index === 0 ? 0 : pick.walkMinutesFromPrev };
+  return normalizeArrivals(next, stops[0]!.approxArrival);
+}
