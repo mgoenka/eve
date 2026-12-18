@@ -80,8 +80,9 @@ app.use(
       directives: {
         'default-src': ["'self'"],
         'script-src': ["'self'"],
-        'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        'font-src': ["'self'", 'https://fonts.gstatic.com'],
+        'style-src': ["'self'", "'unsafe-inline'"],
+        // Every font is self-hosted (the pitch and architecture pages too, since r10).
+        'font-src': ["'self'"],
         'img-src': ["'self'", 'data:', 'blob:', 'https://images.unsplash.com'],
         'media-src': ["'self'", 'data:', 'blob:'],
         'connect-src': ["'self'", 'https://mohitgoenka.com'],
@@ -1937,7 +1938,7 @@ app.post(
   '/api/stripe/webhook',
   express.raw({ type: 'application/json', limit: '1mb' }),
   async (req, res) => {
-    const stripe = stripeLib.getStripe();
+    const stripe = await stripeLib.getStripe();
     const sig = req.headers['stripe-signature'] as string | undefined;
     const whsec = process.env.STRIPE_WEBHOOK_SECRET || '';
     if (!stripe || !whsec || !sig) return res.status(503).send('not configured');
