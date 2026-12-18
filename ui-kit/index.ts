@@ -82,7 +82,8 @@ export { LazyShareSheet } from './components/LazyShareSheet';
 export { LocalAiSetting } from './components/LocalAiSetting';
 export type { ShareSheetProps } from './components/ShareSheet';
 export type { CardShareSheetProps, CardFormat } from './components/CardShareSheet';
-export { ResultsCard } from './components/ResultsCard';
+// Light: the card's body, painter and QR encoder load the first time it shows (components/ResultsCardImpl.tsx).
+export { LazyResultsCard, ResultsCard, preloadResultsCard } from './components/ResultsCard';
 export { MoreApps } from './components/MoreApps';
 export type { MoreAppsProps } from './components/MoreApps';
 export { GuestOutro } from './components/GuestOutro';
@@ -93,6 +94,7 @@ export type { DailyReminderPromptProps } from './components/DailyReminderPrompt'
 export type { GuestOutroProps } from './components/GuestOutro';
 export { APPS, currentApp, appLink, siblingApps, isAndroidWeb } from './utils/apps';
 export type { CatalogApp, AppKind } from './utils/apps';
+// Light: the modal's body loads the first time it opens (components/BackupModalImpl.tsx).
 export { BackupModal, BackupMessageError, useBackupEntry } from './components/BackupModal';
 export { BackupButton, useBackupStatus } from './components/BackupButton';
 export type { BackupModalProps } from './components/BackupModal';
@@ -102,7 +104,10 @@ export type { SearchSuggestionsProps } from './components/SearchSuggestions';
 export type { ResultsCardProps } from './components/ResultsCard';
 export { SCORER_FEED_URL, reportToScorer } from './utils/scorerFeed';
 export { trackPulse, trackGamePulse, gameFingerprint } from './utils/pulse';
-export { scoreCardAccent, scoreCardRowBoxes, scoreText, scoreUnit, showsPlayFooter } from './utils/scoreCard';
+// The card's painter (drawScoreCard, scoreCardRowBoxes, PNG/MP4) is utils/scoreCardDraw, kept out of the index: it loads lazily.
+export { scoreCardAccent, scoreText, scoreUnit, showsPlayFooter } from './utils/scoreCard';
+// Text shared in a link's #fragment (never sent to a server): Trivio boards, Ascend quizzes, Spello puzzles.
+export { clearFragment, fragmentValue, packText, shareLinkUrl, unpackText } from './utils/shareLink';
 export { phoneTitle } from './utils/headerTitle';
 export type { QRCodeProps } from './components/QRCode';
 // Static QRCode (pulls the encoder into the importing chunk): import { QRCode } from './ui-kit/components/QRCode'
@@ -123,7 +128,7 @@ export type { UseBackedUpStateOptions } from './hooks/useBackedUpState';
 export { useMediaQuery, useIsPhone } from './hooks/useMediaQuery';
 export { useLongPress } from './hooks/useLongPress';
 export type { LongPressOptions } from './hooks/useLongPress';
-export { useReducedMotion, prefersReducedMotion, scrollBehavior } from './hooks/useReducedMotion';
+export { useReducedMotion, prefersReducedMotion, scrollBehavior, scrollToTop } from './hooks/useReducedMotion';
 export { useOnline } from './hooks/useOnline';
 export { useWakeLock } from './hooks/useWakeLock';
 export { useLocalAi } from './hooks/useLocalAi';

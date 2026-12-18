@@ -7,7 +7,8 @@ import { showToast } from '../utils/toastBus';
 import { copyToClipboard, tagShareText, tagShareUrl } from '../utils/share';
 import { isNativeApp } from '../utils/native';
 import type { ScoreCardData, ScoreCardFormat } from '../utils/scoreCard';
-import { recordScoreCardVideo, renderScoreCardPng, scoreVideoMimeType } from '../utils/scoreCard';
+import { scoreVideoMimeType } from '../utils/scoreCard';
+import { recordScoreCardVideo, renderScoreCardPng } from '../utils/scoreCardDraw';
 
 export interface ShareSheetProps {
   open: boolean;

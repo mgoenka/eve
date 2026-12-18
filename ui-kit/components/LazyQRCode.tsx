@@ -4,7 +4,7 @@ import { lazyWithRetry } from '../utils/lazyWithRetry';
 import type { QRCodeProps } from './QRCode';
 import { Skeleton } from './Skeleton';
 
-const QRCodeImpl = lazyWithRetry(() => import('./QRCode'));
+const QRCodeImpl = /* @__PURE__ */ lazyWithRetry(() => import('./QRCode'));
 
 /** QRCode with its encoder split into a separate chunk; shows a skeleton of the same size meanwhile. */
 export function LazyQRCode(props: QRCodeProps) {

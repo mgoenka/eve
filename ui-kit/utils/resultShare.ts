@@ -12,7 +12,7 @@
  * The bigger ShareSheet (post / story / video) stays as it is; this is for a single "Share result" button.
  */
 import type { ScoreCardData } from './scoreCard';
-import { renderScoreCardPng, scoreText } from './scoreCard';
+import { scoreText } from './scoreCard';
 import { placeMark, placesOf } from './places';
 import { shareOrCopy, tagShareText, tagShareUrl, type ShareResult } from './share';
 import { trackPulse } from './pulse';
@@ -59,6 +59,8 @@ export async function shareResultCard(data: ScoreCardData, opts: { title?: strin
   const text = resultShareText(data, { noUrl: true });
   const url = data.url || undefined;
   try {
+    // The painter loads on the first share (its own chunk); if it can't load, the text is shared instead.
+    const { renderScoreCardPng } = await import('./scoreCardDraw');
     const png = await renderScoreCardPng(data, 'post');
     const stem = opts.fileName || data.app.replace(/^Mohit's\s+/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-result';
     const file = new File([png], `${stem}.png`, { type: 'image/png' });

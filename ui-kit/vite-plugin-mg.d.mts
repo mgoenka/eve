@@ -15,11 +15,16 @@ export interface MgKitOptions {
   /** false disables sw.js generation. */
   sw?: boolean | MgSwOptions;
   /** Inject <link rel="preload"> for Syne + DM Sans. Default true. */
-  preloadFonts?: boolean;
+  /** Preload the kit fonts (default true). { display: false }: not Syne (apps whose first screen has no Syne text). */
+  preloadFonts?: boolean | { display?: boolean; body?: boolean };
+  /** Kit modules count as side-effect free (except the few that act on load), so unused ones drop out. Default true. */
+  kitPure?: boolean;
   /** Anonymous usage counts (mg-pulse.js). false turns it off; endpoint sends beacons elsewhere. Default on. */
   pulse?: boolean | { endpoint?: string };
   /** JSON-LD from index.html's tags, plus robots.txt / sitemap.xml when public/ has none. false turns it off. */
   seo?: false | MgSeoOptions;
+  /** Brotli-11 copies of the hashed build files in dist/.br/ (served by server-kit/seo precompressedAssets). Default true. */
+  precompress?: boolean;
 }
 export interface MgSeoOptions {
   /** schema.org type. Default 'WebApplication'. */
@@ -35,4 +40,6 @@ export interface MgSeoOptions {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export declare function mgKit(options?: MgKitOptions): any[];
 export declare function injectPrecache(outDir: string, opts?: MgSwOptions & { base?: string }): { version: string; count: number };
+export declare const PRECOMPRESSED_DIR: string;
+export declare function precompressAssets(outDir: string, assetsDir?: string): Promise<{ count: number; before: number; after: number }>;
 export default mgKit;

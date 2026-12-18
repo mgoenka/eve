@@ -14,6 +14,7 @@
  * work grounded in text the user supplied. Keep fact-critical answer keys, prices, places and health data on the server.
  */
 import { getSettings, subscribeSettings } from './settingsStore';
+import { enableLocalAiSetting } from './localAiSetting';
 
 export type LocalAiState = 'unsupported' | 'unavailable' | 'downloadable' | 'downloading' | 'available';
 export type LocalAiEngine = 'browser' | 'android';
@@ -66,19 +67,8 @@ export function subscribeLocalAi(l: Listener): () => void {
     listeners.delete(l);
   };
 }
-let settingWanted = false;
-/**
- * The app has AI features: SettingsSheet then shows the "Use this device's AI" switch. Called by AiCreditsHost
- * (every app with Sparks) and by the local-AI helpers when a feature uses them; call it yourself to show the switch
- * in an app with neither.
- */
-export function enableLocalAiSetting(): void {
-  settingWanted = true;
-}
-/** True once enableLocalAiSetting() ran (see there). */
-export function localAiSettingEnabled(): boolean {
-  return settingWanted;
-}
+// The "has AI features" flag lives in localAiSetting.ts (light: SettingsSheet reads it without this engine).
+export { enableLocalAiSetting, localAiSettingEnabled } from './localAiSetting';
 
 /** The user setting (Settings → "Use this device's AI"). Default on. */
 export function localAiEnabled(): boolean {
@@ -319,7 +309,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, ctl?: AbortController): Promi
  * it takes longer than `timeoutMs` (`local_ai_timeout`). An aborted `signal` rejects with an AbortError.
  */
 export async function localPrompt(o: LocalPromptOptions): Promise<string> {
-  settingWanted = true;
+  enableLocalAiSetting();
   if (o.signal?.aborted) throw abortError();
   const cur = await refreshLocalAi();
   if (cur.state !== 'available' || !cur.engine) throw new Error('local_ai_unavailable');
@@ -462,7 +452,7 @@ export interface RunLocalFirstOptions<T> {
 
 /** Can this feature run on the device right now? (Setting on, engine ready, big enough.) */
 export async function canRunLocally(o: { minOutputTokens?: number; needsImage?: boolean } = {}): Promise<boolean> {
-  settingWanted = true;
+  enableLocalAiSetting();
   if (!localAiEnabled()) return false;
   const cur = await refreshLocalAi();
   if (cur.state !== 'available') return false;

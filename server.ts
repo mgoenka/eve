@@ -44,7 +44,7 @@ import { keepPlanShape, refineAnchor, refinePrompt } from './server/refine.ts';
 import { cleanSuggestion } from './server/suggestion.ts';
 import { capAtSentence } from './server/text.ts';
 import fs from 'fs';
-import { withPreview, isAssetMiss, queryString, escapeHtml, assetLinks } from './server/seo/index.ts';
+import { withPreview, isAssetMiss, queryString, escapeHtml, assetLinks, precompressedAssets } from './server/seo/index.ts';
 import { CITIES, findCity } from './data/cities';
 import { SPECIAL_CAPTION_MAX, SPECIAL_NAME_MAX, brandIdFor, cleanSpecialText, saveSpecial, specialsPromptBlock } from './server/specials.ts';
 
@@ -2414,6 +2414,8 @@ app.use('/api', (_req, res) => jsonError(res, 404, 'Not found'));
 
 // Hashed build output is immutable; the shell, service worker and manifest
 // must always revalidate so a deploy is picked up on the next visit.
+// The build's brotli-11 copies (dist/.br) to browsers that take br; anything else goes on to express.static.
+app.use('/assets', precompressedAssets(path.join(__dirname, 'dist')));
 app.use(
   '/assets',
   express.static(path.join(__dirname, 'dist/assets'), { maxAge: '1y', immutable: true, fallthrough: false })

@@ -17,6 +17,8 @@ export interface RegisterServiceWorkerOptions {
 }
 
 let reloading = false;
+/** Least time between two update checks when the tab comes back into view. */
+export const VISIBLE_CHECK_GAP_MS = 5 * 60_000;
 
 /**
  * Registers the service worker and shows a sticky "Update available — Reload" toast when a new
@@ -63,9 +65,17 @@ export function registerServiceWorker(options: RegisterServiceWorkerOptions = {}
           if (nw.state === 'installed' && navigator.serviceWorker.controller) announce(reg);
         });
       });
-      const check = () => { reg.update().catch(() => { /* offline */ }); };
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
-      if (checkIntervalMs > 0) setInterval(check, checkIntervalMs);
+      // Each check asks the server for sw.js. Coming back to the tab checks at most every 5 minutes (switching apps
+      // on a phone did it every time), and the timer skips checks while the tab is hidden.
+      let checkedAt = Date.now();
+      const check = () => {
+        checkedAt = Date.now();
+        reg.update().catch(() => { /* offline */ });
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - checkedAt >= VISIBLE_CHECK_GAP_MS) check();
+      });
+      if (checkIntervalMs > 0) setInterval(() => { if (document.visibilityState !== 'hidden') check(); }, checkIntervalMs);
       return reg;
     } catch {
       return null;

@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import type { RulesOverlayProps } from './RulesOverlay';
 
-const RulesOverlayImpl = lazyWithRetry(() => import('./RulesOverlay').then((m) => ({ default: m.RulesOverlay })));
+const RulesOverlayImpl = /* @__PURE__ */ lazyWithRetry(() => import('./RulesOverlay').then((m) => ({ default: m.RulesOverlay })));
 
 /**
  * The rules overlay in its own chunk (loaded the first time it opens). Same props as RulesOverlay; the kit index

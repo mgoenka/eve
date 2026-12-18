@@ -40,6 +40,12 @@ const HINT_ID = 'mg-back-hint';
 let options: BackButtonOptions | null = null;
 let installed = 0;
 let skipNextPop = false;
+/**
+ * The address on our entry when the hook takes the entry off itself. The entry under it still has the address it had
+ * when ours went on, so an app that changed screens with replaceState on our entry (Scorer: Stats, then the New game
+ * tab) would be sent back to that old screen. The pop puts this address back.
+ */
+let keepHref = '';
 let queued = false;
 let armedUntil = 0;
 /** releaseBackEntry() in flight (1), or done and waiting for the app's next options (2): no new entry meanwhile. */
@@ -164,6 +170,7 @@ function sync() {
     }
     else if (!need && have) {
       // Nothing to go back to any more (closed with its own button, or home with a tap): take the entry off.
+      keepHref = location.href;
       skipNextPop = true;
       history.back();
     }
@@ -205,6 +212,16 @@ function onPop(e: PopStateEvent) {
   const nowOurs = ourEntry(e.state);
   if (skipNextPop) {
     skipNextPop = false;
+    const href = keepHref;
+    keepHref = '';
+    // Taken off by the hook: stay on the address the page had (the browser's hashchange, if any, reads this one).
+    if (href && !nowOurs && location.href !== href) {
+      try {
+        history.replaceState(history.state, '', href);
+      } catch {
+        /* keep the address the browser landed on */
+      }
+    }
     lastHadEntry = nowOurs;
     schedule();
     return;
@@ -220,6 +237,7 @@ function onPop(e: PopStateEvent) {
     else clearHint(); // a route change: the screen the hint was about is gone
   } else if (!was && nowOurs && !needsEntry()) {
     // Landed on an old entry of ours with nothing to close (a route changed under it): step past it.
+    keepHref = '';
     skipNextPop = true;
     try {
       history.back();
@@ -260,6 +278,8 @@ function install() {
     const mark = (history.state as Record<string, unknown> | null)?.[KEY];
     if (mark && !ourEntry(a[0])) a[0] = { ...(a[0] && typeof a[0] === 'object' ? (a[0] as object) : {}), [KEY]: mark };
     replace(...a);
+    // The app changed screens while our entry is on its way off: that is the address to stay on.
+    if (keepHref && skipNextPop && ourEntry(history.state)) keepHref = location.href;
     track();
   };
   return () => {
@@ -306,7 +326,10 @@ export function releaseBackEntry(timeoutMs = 1000): Promise<void> {
       window.removeEventListener('popstate', done);
       if (t) clearTimeout(t);
       // No popstate came (history.back() did nothing here): don't swallow the next real Back.
-      if (skipNextPop && ourEntry(history.state)) skipNextPop = false;
+      if (skipNextPop && ourEntry(history.state)) {
+        skipNextPop = false;
+        keepHref = '';
+      }
       finish();
       resolve();
     };
@@ -314,11 +337,13 @@ export function releaseBackEntry(timeoutMs = 1000): Promise<void> {
     window.addEventListener('popstate', done);
     t = setTimeout(done, timeoutMs);
     if (ours && !skipNextPop) {
+      keepHref = location.href;
       skipNextPop = true;
       try {
         history.back();
       } catch {
         skipNextPop = false;
+        keepHref = '';
         done();
       }
     }
@@ -337,6 +362,7 @@ export function __installBackButtonForTests(opts: BackButtonOptions): () => void
     baseHref = '';
     baseIndex = -1;
     skipNextPop = false;
+    keepHref = '';
     queued = false;
     armedUntil = 0;
     releasing = 0;

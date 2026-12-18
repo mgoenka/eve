@@ -19,6 +19,9 @@
  *  - A POST share_target (another app shared into this one): the server answers it when it can; offline, the worker
  *    answers itself with a 303 to the home screen with the shared fields in the fragment (`/#title=…&text=…&url=…`,
  *    the manifest's own field names), which never reaches a server. Nothing is stored.
+ *  - Navigation preload is on: the page request starts while the worker boots (see fromNetwork).
+ *  - A new version's install reuses the hashed /assets/* files the old version already stored (see precacheOne), so a
+ *    deploy downloads only the files that changed.
  *  - Old versioned caches are deleted on activate; the page activates a waiting worker with
  *    postMessage({ type: 'SKIP_WAITING' }) (kit's registerServiceWorker does this from the update toast).
  */
@@ -41,11 +44,24 @@ const NEVER_CACHE = [
   /^\/sw\.js$/,
 ];
 
+/**
+ * One precache entry. Hashed build files (/assets/name-hash.ext) never change under the same name, so the copy an
+ * older version of the app already stored is reused: a deploy downloads only what changed (the page, the app's own
+ * chunks), not the fonts, React and every unchanged chunk again. Everything else comes fresh from the network.
+ */
+async function precacheOne(cache, url) {
+  if (url.startsWith('/assets/')) {
+    const kept = await caches.match(url);
+    if (kept) return cache.put(url, kept);
+  }
+  return cache.add(new Request(url, { cache: 'reload' }));
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       // add one by one so a single missing file doesn't break the install
-      Promise.allSettled(PRECACHE.map((url) => cache.add(new Request(url, { cache: 'reload' })))),
+      Promise.allSettled(PRECACHE.map((url) => precacheOne(cache, url))),
     ),
   );
   // First install: no old worker to replace, so activate right away. Updates wait for SKIP_WAITING.
@@ -55,6 +71,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      // Navigation preload: the page request starts while the worker is still waking up (a phone can take a few
+      // hundred ms to start it), instead of after. The navigation handlers below use event.preloadResponse.
+      if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
       const names = await caches.keys();
       await Promise.all(names.filter((n) => n.startsWith(CACHE_PREFIX) && n !== CACHE_NAME).map((n) => caches.delete(n)));
       await self.clients.claim();
@@ -99,7 +118,7 @@ async function networkFirstNavigation(event, request) {
   // or offline visit to any route opened with that page's title and canonical. Each deploy precaches the shell anyway.
   const u = new URL(request.url);
   const storeShell = !u.search && (u.pathname === '/' || u.pathname === SHELL_URL);
-  const network = fetch(request).then((response) => {
+  const network = fromNetwork(event, request).then((response) => {
     if (storeShell && cacheable(response)) {
       const copy = response.clone();
       caches.open(CACHE_NAME).then((c) => c.put(SHELL_URL, copy)).catch(() => {});
@@ -129,9 +148,15 @@ function isShellPath(pathname) {
   return pathname === '/' || pathname === SHELL_URL || !/\.[a-z0-9]+$/i.test(pathname);
 }
 
-async function networkFirstPage(request) {
+/** The navigation preload answer when there is one (see activate), else a normal fetch. */
+function fromNetwork(event, request) {
+  const preload = event.preloadResponse;
+  return preload ? Promise.resolve(preload).then((r) => r || fetch(request)) : fetch(request);
+}
+
+async function networkFirstPage(event, request) {
   try {
-    const response = await fetch(request);
+    const response = await fromNetwork(event, request);
     put(request, response.clone()).catch(() => {});
     return response;
   } catch (err) {
@@ -194,12 +219,16 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return; // non-GET: straight to network, never cached
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // cross-origin: browser default
-  if (NEVER_CACHE.some((re) => re.test(url.pathname))) return;
-  if (request.headers.has('Authorization') || request.headers.has('Range')) return;
-  if (request.cache === 'no-store') return;
+  const navigate = request.mode === 'navigate';
+  if (NEVER_CACHE.some((re) => re.test(url.pathname)) || request.headers.has('Authorization') || request.headers.has('Range') || request.cache === 'no-store') {
+    // Straight to the network. A navigation answers with its preload (already on its way): without respondWith the
+    // browser would drop it and ask the server a second time.
+    if (navigate) event.respondWith(fromNetwork(event, request));
+    return;
+  }
 
-  if (request.mode === 'navigate') {
-    event.respondWith(isShellPath(url.pathname) ? networkFirstNavigation(event, request) : networkFirstPage(request));
+  if (navigate) {
+    event.respondWith(isShellPath(url.pathname) ? networkFirstNavigation(event, request) : networkFirstPage(event, request));
     return;
   }
   if (url.pathname.startsWith('/assets/')) {

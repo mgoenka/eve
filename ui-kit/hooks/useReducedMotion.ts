@@ -27,3 +27,16 @@ export function prefersReducedMotion(): boolean {
 export function scrollBehavior(): ScrollBehavior {
   return prefersReducedMotion() ? 'auto' : 'smooth';
 }
+
+/**
+ * Back to the top of the page (smooth unless reduced motion is on). What the header title does on an app's home
+ * screen: the title never leaves the app for the hub (Mohit 2026-12-19); the hub link sits at the top left.
+ */
+export function scrollToTop(): void {
+  try {
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
+  } catch {
+    /* very old browsers: no options object */
+    try { window.scrollTo(0, 0); } catch { /* SSR */ }
+  }
+}

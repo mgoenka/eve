@@ -46,7 +46,9 @@ export function importWithRetry<T>(factory: () => Promise<T>): Promise<T> {
  * React.lazy that survives deploys: `const Rules = lazyWithRetry(() => import('./Rules'))`.
  * Wrap the usage in <Suspense fallback={...}>.
  */
+// No side effects (round 10): a top-level `const X = lazyWithRetry(...)` that nothing uses is dropped from the build
+// instead of keeping its whole module (and every import of it) in the first load.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>): LazyExoticComponent<T> {
+export /* @__NO_SIDE_EFFECTS__ */ function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>): LazyExoticComponent<T> {
   return lazy(() => importWithRetry(factory));
 }

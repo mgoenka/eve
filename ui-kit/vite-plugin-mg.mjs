@@ -14,7 +14,9 @@
  * Without Vite: `node ui-kit/vite-plugin-mg.mjs dist [swSrc]` injects the precache list after any build.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { brotliCompress, constants as zlibConstants } from 'node:zlib';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -22,10 +24,25 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_SW = join(HERE, 'sw-template.js');
 const DEFAULT_INCLUDE = /\.(html|js|mjs|css|woff2|svg|png|webp|avif|jpg|jpeg|ico|json|webmanifest|txt)$/i;
 const DEFAULT_EXCLUDE = [/\.map$/i, /(^|\/)sw\.js$/i, /(^|\/)og\.(png|jpg)$/i, /(^|\/)screenshots?\//i, /(^|\/)\.well-known\//i, /(^|\/)robots\.txt$/i, /(^|\/)sitemap/i];
+// Left out of the precache unless index.html itself loads them (round 10: ~60–75 KB less on every first visit and
+// every deploy): the italic font (only some screens use italics; the browser fetches it then and the worker keeps it)
+// and the home-screen / install icons that the browser fetches itself (512, maskable, Apple touch).
+const UNUSED_BY_PAGE = [/(^|\/)dm-sans-latin-wght-italic-[\w-]+\.woff2$/i, /(^|\/)apple-touch-icon[\w.-]*\.png$/i, /maskable[\w.-]*\.png$/i, /(^|\/)icon-512\.png$/i];
 const MAX_FILE_BYTES = 1.5 * 1024 * 1024;
 // Lazy JS chunks (not referenced by index.html) bigger than this are left out of the precache: most visits never
 // load them (PDF export, share video, QR scanner…), and the service worker caches them on first use anyway.
 const LAZY_MAX_BYTES = 100 * 1024;
+
+// Kit modules that do something when loaded (DPad navigation, the TV class, settings on <html>, the install prompt
+// caught early, the native shell's listeners, the AI test header): never dropped. (utils/localAi.ts acts on load
+// too, but only re-probes an engine something already asked for, so an app that never uses it loses nothing.)
+const KIT_SIDE_EFFECTS = /[\\/]ui-kit[\\/](utils[\\/](nativeShell|settingsStore|native|testMode)|hooks[\\/]useInstallPrompt)\.tsx?$/;
+/** A kit .ts/.tsx module (or the vendored QR encoder) that only defines things (dropped when none of its exports is used). @param {string} id */
+export function isPureKitModule(id) {
+  const file = id.split('?')[0] ?? '';
+  // vendor/uqr.js too: its classes have static fields, which a bundler counts as side effects (r10i).
+  return /[\\/]ui-kit[\\/](.+\.tsx?|vendor[\\/]uqr\.js)$/.test(file) && !/[\\/]node_modules[\\/]/.test(file) && !KIT_SIDE_EFFECTS.test(file);
+}
 
 function walk(dir) {
   /** @type {string[]} */
@@ -66,10 +83,13 @@ export function injectPrecache(outDir, opts = {}) {
   const urls = [];
   for (const file of walk(outDir).sort()) {
     const rel = relative(outDir, file).split(sep).join('/');
-    if (!include.test(rel) || exclude.some((re) => re.test(rel))) continue;
+    // Excludes match the path with or without its leading slash: apps write both (/\/heroes\// matched nothing
+    // against 'heroes/a.jpg', so TechEx phones precached 2.9 MB of slide photos; round 10).
+    if (!include.test(rel) || exclude.some((re) => re.test(rel) || re.test('/' + rel))) continue;
     const size = statSync(file).size;
     if (size > MAX_FILE_BYTES) continue;
     if (/\.m?js$/i.test(rel) && size > lazyMax && !entry.has(rel)) continue;
+    if (!entry.has(rel) && UNUSED_BY_PAGE.some((re) => re.test(rel))) continue;
     urls.push(base + rel);
     hash.update(rel + ':' + size + ';');
     if (!rel.startsWith('assets/')) hash.update(readFileSync(file)); // un-hashed files: hash content
@@ -202,8 +222,40 @@ export function seoJsonLd(html, o) {
   return ld;
 }
 
+/** Where precompressed copies go: dist/.br/<file>.br. A dot folder, so express.static (dotfiles ignored) never serves
+ *  it by its own name and the Android bundle step (it skips dot folders) never packs it. */
+export const PRECOMPRESSED_DIR = '.br';
+const PRECOMPRESS_RE = /\.(m?js|css|svg|json|html|txt|wasm)$/i;
+const brotli = promisify(brotliCompress);
+
 /**
- * @param {{ sw?: boolean | { swSrc?: string, swDest?: string, include?: RegExp, exclude?: RegExp[], extra?: string[], lazyMaxBytes?: number }, preloadFonts?: boolean, pulse?: boolean | { endpoint?: string }, seo?: false | { type?: 'VideoGame' | 'WebApplication', category?: string, play?: string, genre?: string, prerender?: boolean } }} [options]
+ * Brotli (quality 11) copies of the hashed build files, for server-kit/seo's precompressedAssets(): about 15% fewer
+ * bytes than the servers' on-the-fly brotli (quality 4), and no compression work per request. Only files ≥ 1 KB that
+ * shrink by 10% or more. Returns how many were written and their bytes before → after.
+ * @param {string} outDir @param {string} [assetsDir]
+ */
+export async function precompressAssets(outDir, assetsDir = 'assets') {
+  const dir = join(outDir, assetsDir);
+  let count = 0, before = 0, after = 0;
+  if (!existsSync(dir)) return { count, before, after };
+  const jobs = walk(dir).filter((f) => PRECOMPRESS_RE.test(f)).map(async (file) => {
+    const raw = readFileSync(file);
+    if (raw.length < 1024) return;
+    const out = await brotli(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length, [zlibConstants.BROTLI_PARAM_MODE]: /\.(svg|json|html|txt|css|m?js)$/i.test(file) ? zlibConstants.BROTLI_MODE_TEXT : zlibConstants.BROTLI_MODE_GENERIC } });
+    if (out.length > raw.length * 0.9) return;
+    const dest = join(outDir, PRECOMPRESSED_DIR, relative(outDir, file) + '.br');
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, out);
+    count++;
+    before += raw.length;
+    after += out.length;
+  });
+  await Promise.all(jobs);
+  return { count, before, after };
+}
+
+/**
+ * @param {{ sw?: boolean | { swSrc?: string, swDest?: string, include?: RegExp, exclude?: RegExp[], extra?: string[], lazyMaxBytes?: number }, preloadFonts?: boolean | { display?: boolean, body?: boolean }, kitPure?: boolean, pulse?: boolean | { endpoint?: string }, seo?: false | { type?: 'VideoGame' | 'WebApplication', category?: string, play?: string, genre?: string, prerender?: boolean }, precompress?: boolean }} [options]
  * @returns {any[]}
  */
 export function mgKit(options = {}) {
@@ -212,7 +264,28 @@ export function mgKit(options = {}) {
   let outDir = 'dist';
   /** @type {string} */
   let base = '/';
+  /** @type {string} */
+  let assetsDir = 'assets';
   return [
+    {
+      // Kit modules only define things, except KIT_SIDE_EFFECTS: an app importing one name from the kit's index no
+      // longer keeps every module the index re-exports (round 10). An app's own treeshake.moduleSideEffects still
+      // applies (both must allow dropping a module). kitPure: false turns it off.
+      name: 'mg-kit:pure',
+      apply: 'build',
+      /** @param {any} config */
+      config(config) {
+        if (options.kitPure === false) return;
+        const own = config.build?.rolldownOptions?.treeshake?.moduleSideEffects;
+        /** @param {string} id @param {boolean} external */
+        const sideEffects = (id, external) => {
+          if (isPureKitModule(id)) return false;
+          if (typeof own === 'function') return own(id, external);
+          return own ?? true;
+        };
+        return { build: { rolldownOptions: { treeshake: { moduleSideEffects: sideEffects } } } };
+      },
+    },
     {
       name: 'mg-kit:font-preload',
       apply: 'build',
@@ -221,9 +294,15 @@ export function mgKit(options = {}) {
         /** @param {string} _html @param {any} ctx */
         handler(_html, ctx) {
           if (options.preloadFonts === false || !ctx.bundle) return;
+          // preloadFonts: { display: false } skips Syne (34 KB) for apps whose first screen has no Syne text (it
+          // still loads the moment a Syne heading shows, e.g. a dialog title); { body: false } skips DM Sans.
+          const pf = typeof options.preloadFonts === 'object' ? options.preloadFonts : {};
+          const wanted = [pf.display === false ? null : 'syne-latin-wght', pf.body === false ? null : 'dm-sans-latin-wght'].filter(Boolean);
+          if (!wanted.length) return;
+          const fontRe = new RegExp('(^|/)(' + wanted.join('|') + ')-[\\w-]+\\.woff2$');
           const tags = [];
           for (const fileName of Object.keys(ctx.bundle)) {
-            if (/(^|\/)(syne-latin-wght|dm-sans-latin-wght)-[\w-]+\.woff2$/.test(fileName) && !fileName.includes('italic')) {
+            if (fontRe.test(fileName) && !fileName.includes('italic')) {
               tags.push({ tag: 'link', attrs: { rel: 'preload', href: base + fileName, as: 'font', type: 'font/woff2', crossorigin: '' }, injectTo: 'head-prepend' });
             }
           }
@@ -304,6 +383,20 @@ export function mgKit(options = {}) {
         if (!existsSync(join(outDir, 'robots.txt'))) writeFileSync(join(outDir, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`);
         if (!existsSync(join(outDir, 'sitemap.xml')))
           writeFileSync(join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${origin}/</loc></url>\n</urlset>\n`);
+      },
+    },
+    {
+      // dist/.br/assets/*.br (see precompressAssets); precompress: false turns it off.
+      name: 'mg-kit:precompress',
+      apply: 'build',
+      /** @param {any} config */
+      configResolved(config) {
+        assetsDir = config.build.assetsDir || 'assets';
+      },
+      async closeBundle() {
+        if (options.precompress === false || !existsSync(join(outDir, 'index.html'))) return;
+        const r = await precompressAssets(outDir, assetsDir);
+        if (r.count) console.log(`[mg-kit] ${r.count} brotli copies in ${PRECOMPRESSED_DIR}/: ${Math.round(r.before / 1024)} KB → ${Math.round(r.after / 1024)} KB`);
       },
     },
     {

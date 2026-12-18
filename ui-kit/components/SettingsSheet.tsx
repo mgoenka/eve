@@ -1,11 +1,17 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
+import { Suspense, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { haptic, hapticsSettingEnabled } from '../utils/haptics';
 import { Modal } from './Modal';
 import { Switch } from './Switch';
-import { LocalAiSetting } from './LocalAiSetting';
-import { localAiSettingEnabled } from '../utils/localAi';
+import { localAiSettingEnabled } from '../utils/localAiSetting';
+import { importWithRetry, lazyWithRetry } from '../utils/lazyWithRetry';
+
+// The on-device AI row and its engine (utils/localAi.ts, ~22 KB) load only in apps with AI features: fetched when the
+// browser is idle after the first screen, so the row is there when Settings opens (round 10).
+const loadLocalAiSetting = () => import('./LocalAiSetting');
+const LocalAiSetting = /* @__PURE__ */ lazyWithRetry(() => loadLocalAiSetting().then((m) => ({ default: m.LocalAiSetting })));
 
 export interface SettingsSheetProps {
   open: boolean;
@@ -31,6 +37,12 @@ export interface SettingsSheetProps {
 /** Sound / haptics / reduce-motion toggles (persisted via useSettings) plus an app-specific slot. */
 export function SettingsSheet({ open, onClose, title = 'Settings', show = {}, children, footnote, sound }: SettingsSheetProps) {
   const [s, set] = useSettings();
+  const showAi = show.onDeviceAi === true || (show.onDeviceAi !== false && localAiSettingEnabled());
+  useEffect(() => {
+    if (!showAi) return;
+    const idle = typeof requestIdleCallback === 'function' ? requestIdleCallback : (cb: () => void) => setTimeout(cb, 1500);
+    idle(() => void importWithRetry(loadLocalAiSetting).catch(() => {}));
+  }, [showAi]);
   const vibrateSupported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm">
@@ -57,7 +69,11 @@ export function SettingsSheet({ open, onClose, title = 'Settings', show = {}, ch
           <Switch label="Colour-blind friendly colours" description="Player colours that stay apart for every kind of colour vision" checked={s.colorBlind} onChange={(v) => set({ colorBlind: v })} />
         ) : null}
         {/* Only in apps with AI features (AiCreditsHost / local AI helpers / enableLocalAiSetting), or show.onDeviceAi: true. */}
-        {show.onDeviceAi === true || (show.onDeviceAi !== false && localAiSettingEnabled()) ? <LocalAiSetting /> : null}
+        {showAi ? (
+          <Suspense fallback={null}>
+            <LocalAiSetting />
+          </Suspense>
+        ) : null}
       </div>
       {children ? <div className="mt-4 border-t border-mg-border-subtle pt-4">{children}</div> : null}
       {footnote ? <p className="mt-4 text-center text-xs text-mg-subtle">{footnote}</p> : null}
