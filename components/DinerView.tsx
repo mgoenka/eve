@@ -66,7 +66,7 @@ import { bookingSlot, openTableUrl } from '../lib/reservations';
 import { NumberField } from './NumberField';
 import { EveLogo } from './EveLogo';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, ReportContentButton, SparklesIcon, copyToClipboard, isNativeApp, prefersReducedMotion, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
+import { AppFooter, AppHeader, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, ReportContentButton, SparklesIcon, copyToClipboard, isNativeApp, prefersReducedMotion, scrollBehavior, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
 import { CalendarPlusIcon, CheckIcon, StarIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
@@ -1344,7 +1344,6 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
 
   // Keep what is on screen (form + finished evening) so a reload or relaunch lands back here.
   // While a plan is being made only the form is kept: it comes back filled in, not re-sent.
-  const [leavingHome, setLeavingHome] = useState(false);
   const snapshot = useMemo<DinerSnapshot | null>(() => {
     const form = { city, vibe, party, dietary, budgetPerPerson, cuisinePref, whenISO, startTime, durationHours, freeText, formExpanded };
     const search = typeof window === 'undefined' ? '' : window.location.search;
@@ -1380,7 +1379,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   }, [city, vibe, party, dietary, budgetPerPerson, cuisinePref, whenISO, startTime, durationHours, freeText, formExpanded,
     phase, stops, planTitle, story, eveIntroText, eveOutroText, chatHistory, chatInput, refining, groundedSources, groundedSearchUsed,
     narrationAudio, narrationText_, narrationKey]);
-  useSnapshot(DINER_SNAPSHOT_KEY, DINER_SNAPSHOT_V, leavingHome ? null : snapshot);
+  useSnapshot(DINER_SNAPSHOT_KEY, DINER_SNAPSHOT_V, snapshot);
 
   const toggleVoiceListening = useCallback(() => {
     const rec = recognitionRef.current;
@@ -2394,12 +2393,13 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           title="Eve"
           icon={<EveLogo size={26} />}
           onTitleClick={() => {
-            // Eve home starts completely fresh: drop the saved form too, then leave once that render is in.
-            clearSnapshot(DINER_SNAPSHOT_KEY);
-            setLeavingHome(true);
-            setTimeout(() => {
-              window.location.href = '/';
-            }, 0);
+            // Already on Eve's home (the form): the title scrolls back to the top, as in every app (Mohit
+            // 2026-12-19); it no longer reloads the page and wipes what was typed.
+            try {
+              window.scrollTo({ top: 0, behavior: scrollBehavior() });
+            } catch {
+              window.scrollTo(0, 0);
+            }
           }}
           titleLabel="Eve home"
           onRules={openRules}
