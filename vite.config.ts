@@ -40,8 +40,10 @@ export default defineConfig({
     react(),
     tailwindcss(),
     // The synced vite-plugin-mg.d.mts doesn't declare `seo` yet (the .mjs reads it), hence the cast.
-    // public/fonts/ belongs to the pitch and architecture pages only: not precached with the planner.
-    mgKit({ preloadFonts: false, sw: { exclude: [/^fonts\//] }, seo: { type: 'WebApplication', category: 'LifestyleApplication', play: 'com.mohitgoenka.eve' } } as Parameters<typeof mgKit>[0]),
+    // public/fonts/ belongs to the pitch and architecture pages only: not precached with the planner. Nor are
+    // Cormorant's Cyrillic and Vietnamese subsets (114 KB the English UI never draws; the browser still fetches one
+    // by its unicode-range if a name needs it). Latin and Latin Extended stay, for accented city and venue names offline.
+    mgKit({ preloadFonts: false, sw: { exclude: [/^fonts\//, /cormorant-garamond-(cyrillic|cyrillic-ext|vietnamese)-/] }, seo: { type: 'WebApplication', category: 'LifestyleApplication', play: 'com.mohitgoenka.eve' } } as Parameters<typeof mgKit>[0]),
     preloadFonts(),
   ],
   build: {
