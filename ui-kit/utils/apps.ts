@@ -33,14 +33,14 @@ export const APPS: CatalogApp[] = [
   { id: 'witsandwagers', name: 'Ballpark', url: 'https://ballpark.mohitgoenka.com/', play: 'com.mohitgoenka.ballpark', kind: 'game', party: true, emoji: '🎯', blurb: 'Guess numbers, pick the closest' },
   { id: 'bingo', name: 'Bingo', url: 'https://bingo.mohitgoenka.com/', play: 'com.mohitgoenka.bingo', playPending: true, kind: 'game', party: true, emoji: '🎱', blurb: 'Bingo with any theme' },
   { id: 'derby', name: 'Derby', url: 'https://derby.mohitgoenka.com/', play: 'com.mohitgoenka.derby', kind: 'game', party: true, emoji: '🐎', blurb: 'Horse race dice game' },
-  { id: 'buzzer', name: 'Buzzer', url: 'https://buzzer.mohitgoenka.com/', play: 'com.mohitgoenka.buzzer', playPending: true, kind: 'game', party: true, emoji: '🔔', blurb: 'Quiz buzzers on every phone' },
+  { id: 'buzzer', name: 'Buzzer', url: 'https://buzzer.mohitgoenka.com/', play: 'com.mohitgoenka.buzzer', kind: 'game', party: true, emoji: '🔔', blurb: 'Quiz buzzers on every phone' },
   { id: 'spinner', name: 'Spinner', url: 'https://spinner.mohitgoenka.com/', play: 'com.mohitgoenka.spinner', playPending: true, kind: 'tool', emoji: '🌀', blurb: 'Spin a wheel to decide' },
   { id: 'catan', name: 'Settlers', url: 'https://settlers.mohitgoenka.com/', play: 'com.mohitgoenka.catan.twa', kind: 'tool', emoji: '🗺️', blurb: 'Balanced hex boards' },
   { id: 'scorer', name: 'Scorer', url: 'https://scorer.mohitgoenka.com/', play: 'com.mohitgoenka.scorer', kind: 'tool', emoji: '📊', blurb: 'Keep score for any game' },
   { id: 'recipe', name: 'Recipe', url: 'https://recipe.mohitgoenka.com/', play: 'com.mohitgoenka.recipe', kind: 'tool', emoji: '🍳', blurb: 'Recipes from any dish or fridge' },
   { id: 'travel', name: 'Travel', url: 'https://travel.mohitgoenka.com/', play: 'com.mohitgoenka.travel', kind: 'tool', emoji: '✈️', blurb: 'Day-by-day trip plans' },
   { id: 'fit', name: 'Fit', url: 'https://fit.mohitgoenka.com/', play: 'com.mohitgoenka.fit', kind: 'tool', emoji: '💪', blurb: 'Meals and workouts that fit' },
-  { id: 'eve', name: 'Eve', url: 'https://eve.mohitgoenka.com/', play: 'com.mohitgoenka.eve', playPending: true, kind: 'tool', emoji: '🌙', blurb: 'Plan a night out' },
+  { id: 'eve', name: 'Eve', url: 'https://eve.mohitgoenka.com/', play: 'com.mohitgoenka.eve', kind: 'tool', emoji: '🌙', blurb: 'Plan a night out' },
 ];
 
 const hostOf = (u: string) => {

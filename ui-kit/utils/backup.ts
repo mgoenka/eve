@@ -110,6 +110,13 @@ export interface BackupOptions {
    * leave it out. A throw counts as null. (backupKeys apps: use BackupKeySpec.migrate instead.)
    */
   migrate?: (rec: SyncRecord) => SyncRecord | null;
+  /**
+   * With lazy: records alone don't open a cloud space (or publish a family key) until the person has tapped or pressed
+   * a key in this app once on this device (remembered), so the keys an app writes by itself on a first visit, its
+   * defaults, cost nothing (round 10, Mohit OK 2026-12-19). A linked / restored / adopted key syncs as before.
+   * Default: on for createKeyBackup, off for createBackup (its records come from explicit put()). Browsers only.
+   */
+  waitForTouch?: boolean;
 }
 
 /** Reads every family record this app can see, and stores this app's own. */
@@ -272,6 +279,19 @@ export function createBackup(opts: BackupOptions): Backup {
   const SAFETY_PULL_MS = 5 * 60_000;
   const switchMode = opts.switchMode ?? 'adopt';
   const hasWindow = typeof window !== 'undefined';
+  // waitForTouch: no PointerEvent (node tests, very old WebViews) means no gate.
+  const touchKey = `${app}:backup:touched:v1`;
+  let touched = !(lazy && opts.waitForTouch && hasWindow && typeof (window as { PointerEvent?: unknown }).PointerEvent !== 'undefined')
+    || safeGet(touchKey) === '1';
+  const TOUCH_EVENTS = ['pointerdown', 'keydown'] as const;
+  const onFirstTouch = () => {
+    for (const t of TOUCH_EVENTS) window.removeEventListener(t, onFirstTouch, true);
+    if (touched) return;
+    touched = true;
+    safeSet(touchKey, '1');
+    if (dirty.size > 0 || liveCount() > 0) scheduleSync();
+  };
+  if (!touched) for (const t of TOUCH_EVENTS) window.addEventListener(t, onFirstTouch, { capture: true, passive: true });
 
   /** The stored text this tab last read or wrote (db / prefs): anything else there was written by another tab. */
   let lastDbText: string | null = null;
@@ -645,7 +665,7 @@ export function createBackup(opts: BackupOptions): Backup {
   /** During a key switch in 'adopt' mode: ids the backup already had. */
   let adopting: Set<string> | null = null;
 
-  const worthSyncing = () => !lazy || prefs.used || db.cursor > 0 || dirty.size > 0 || liveCount() > 0;
+  const worthSyncing = () => !lazy || prefs.used || db.cursor > 0 || (touched && (dirty.size > 0 || liveCount() > 0));
   // ---------- live sync ----------
   /**
    * stamp: the space's change stamp this device has synced up to (from the last /sync answer), for the key it was
@@ -1084,7 +1104,7 @@ export function createBackup(opts: BackupOptions): Backup {
   /** This app's key if it has really used one (a key nobody synced with and no records is not worth sharing). */
   const usedKey = () => {
     const k = normalizeKey(safeGet(keys.key) ?? '');
-    return k && (prefs.used || db.cursor > 0 || liveCount() > 0 || dirty.size > 0) ? k : null;
+    return k && (prefs.used || db.cursor > 0 || (touched && (liveCount() > 0 || dirty.size > 0))) ? k : null;
   };
   function familyStep(force: boolean): Promise<void> {
     if (!family || prefs.solo) return Promise.resolve();
@@ -1777,7 +1797,7 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
 /** createBackup({ metaOnly: true, ... }) + backupKeys(...) in one call, for apps that keep their data in localStorage keys. */
 export function createKeyBackup(opts: Omit<BackupOptions, 'metaOnly' | 'dataOf'> & BackupKeysOptions): Backup {
   const { keys, onRestore, scanEveryMs, ...rest } = opts;
-  const backup = createBackup({ ...rest, metaOnly: true, kinds: ['key', 'item'] });
+  const backup = createBackup({ waitForTouch: true, ...rest, metaOnly: true, kinds: ['key', 'item'] });
   backupKeys(backup, { keys, ...(onRestore ? { onRestore } : {}), ...(scanEveryMs ? { scanEveryMs } : {}) });
   return backup;
 }
