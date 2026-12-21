@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanBrand, shouldSaveBrand } from './brandStore.ts';
+import { cleanBrand, loadBrand, saveBrand, shouldSaveBrand } from './brandStore.ts';
 
 const seed = { name: 'Sattvik', city: 'Sunnyvale, CA', cuisine: 'indian' as const, voice: 'Warm', signatureDishes: 'Paneer' };
 
@@ -24,4 +24,19 @@ test('a stored or synced profile with odd fields comes back as strings (no crash
   assert.equal(cleanBrand({ name: 7 }), null);
   assert.equal(cleanBrand({ ...seed, name: 'x'.repeat(500) })!.name.length, 120);
   assert.equal(cleanBrand({ ...seed, primaryColor: '#f5c542' })!.primaryColor, '#f5c542');
+});
+
+test('the shop profile is stored apart from the restaurant profile', () => {
+  const mem = new Map<string, string>();
+  const prev = (globalThis as any).localStorage;
+  (globalThis as any).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+  try {
+    saveBrand({ name: 'Sattvik', city: 'Sunnyvale, CA', cuisine: 'Indian', voice: '', signatureDishes: '' });
+    saveBrand({ name: 'Dhanuka Silks', city: 'Varanasi, UP', cuisine: 'Banarasi silk sarees', voice: '', signatureDishes: '' }, 'shop');
+    assert.equal(loadBrand()?.name, 'Sattvik');
+    assert.equal(loadBrand('shop')?.name, 'Dhanuka Silks');
+    assert.deepEqual([...mem.keys()].sort(), ['eve.restaurantBrand', 'eve.shopBrand']);
+  } finally {
+    (globalThis as any).localStorage = prev;
+  }
 });

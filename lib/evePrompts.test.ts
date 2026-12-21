@@ -55,3 +55,55 @@ test('the Reel always has the 3 scenes that get pictures', () => {
   assert.equal(reelOrDefault(null, '').scenes.length, 3);
   assert.ok(reelOrDefault('junk', 'Soup').fullVoiceoverScript);
 });
+
+// ---------- Shops studio: the same pack for a shop's product of the day ----------
+import { businessKind, contentSharedContext, copyChannelPrompt, copyPrompt, reelPrompt } from './evePrompts.ts';
+
+const dhanuka = {
+  kind: 'shop' as const,
+  restaurantName: 'Dhanuka Silks',
+  city: 'Varanasi, UP',
+  cuisine: 'Banarasi silk sarees',
+  voice: 'Proud, heritage-rich',
+  signatureDishes: 'Kadhua katan silk sarees, tanchoi weaves',
+  dishName: 'Kadhua katan silk saree in deep maroon',
+  dishDescription: 'Real zari border',
+};
+
+test('businessKind: only "shop" is a shop', () => {
+  assert.equal(businessKind('shop'), 'shop');
+  assert.equal(businessKind('restaurant'), 'restaurant');
+  assert.equal(businessKind(undefined), 'restaurant');
+  assert.equal(businessKind('SHOP'), 'restaurant');
+});
+
+test('shop context speaks of the shop and its product, never a dish', () => {
+  const ctx = contentSharedContext(dhanuka);
+  assert.match(ctx, /^Shop: Dhanuka Silks \(sells Banarasi silk sarees, Varanasi, UP\)/);
+  assert.match(ctx, /Today's featured product: "Kadhua katan silk saree in deep maroon"/);
+  assert.doesNotMatch(ctx, /dish|Restaurant/i);
+  // No category typed: still a sentence.
+  assert.match(contentSharedContext({ ...dhanuka, cuisine: '' }), /\(a local shop, Varanasi, UP\)/);
+});
+
+test('shop copy asks for a price card with product tags and no invented offers', () => {
+  const ctx = contentSharedContext(dhanuka);
+  const all = copyPrompt(ctx, 'shop');
+  assert.match(all, /material, weave, technique/);
+  assert.match(all, /Never invent offers, discounts, certifications/);
+  assert.match(all, /₹14,500/);
+  assert.doesNotMatch(all, /allergen\/dietary|ingredient|\$18/i);
+  assert.match(copyChannelPrompt(ctx, 'menuCard', 'shop'), /the price card/);
+  assert.match(reelPrompt(ctx, 'shop'), /drapes/);
+  // Restaurants keep their own wording.
+  const r = copyPrompt('Restaurant: X');
+  assert.match(r, /allergen/);
+  assert.match(copyChannelPrompt('Restaurant: X', 'menuCard'), /the menu card/);
+});
+
+test('shop fallback reel is about the product, 3 scenes', () => {
+  const reel = reelOrDefault(null, 'Banarasi dupatta', 'shop');
+  assert.equal(reel.scenes.length, 3);
+  assert.match(reel.scenes[0].description, /Banarasi dupatta/);
+  assert.doesNotMatch(reel.fullVoiceoverScript, /seat|table/i);
+});

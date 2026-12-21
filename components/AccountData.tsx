@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ShoppingBag } from 'lucide-react';
 import { AppFooter, AppHeader, Button, DeleteIcon, FetchError, LocalAiSetting, Modal, fetchJson, useConfirm } from '../ui-kit';
 import { EveLogo } from './EveLogo';
 import { useOpenRules } from './RulesContext';
@@ -48,7 +48,7 @@ export function AccountDataSection({ compact = false, onDeleted }: { compact?: b
       message: (
         <>
           Eve permanently deletes the specials you published to Eve diners from this device, your Instagram connection,
-          the cloud backup of your recent evenings, and on this device your recent evenings and restaurant profile. This can’t be undone.
+          the cloud backup of your recent evenings, and on this device your recent evenings and restaurant and shop profiles. This can’t be undone.
         </>
       ),
     });
@@ -86,7 +86,7 @@ export function AccountDataSection({ compact = false, onDeleted }: { compact?: b
         <p className="mb-1 inline-flex items-center gap-1.5 font-semibold text-emerald-300">
           <Check size={15} aria-hidden="true" /> Your data is deleted
         </p>
-        <p>{server} Your recent evenings and restaurant profile are gone from this device.</p>
+        <p>{server} Your recent evenings and restaurant and shop profiles are gone from this device.</p>
         <Button className="mt-3" size="sm" variant="secondary" onClick={() => window.location.replace('/')}>
           Start fresh
         </Button>
@@ -101,7 +101,7 @@ export function AccountDataSection({ compact = false, onDeleted }: { compact?: b
       </h3>
       <div className={`space-y-2 text-[0.8125rem] leading-relaxed text-mg-muted ${compact ? '' : 'sm:text-sm'}`}>
         <p>
-          Eve has no sign-in. Your recent evenings and restaurant profile stay on this device. Specials you publish to Eve
+          Eve has no sign-in. Your recent evenings and restaurant and shop profiles stay on this device. Specials you publish to Eve
           diners (dish, caption, picture) and an Instagram connection are stored on Eve’s server, linked to this device.
         </p>
         <p>Deleting removes all of that and resets Eve on this device.</p>
@@ -127,15 +127,43 @@ export function AccountDataSection({ compact = false, onDeleted }: { compact?: b
         <a href={`mailto:${CONTACT}?subject=${encodeURIComponent('Eve data deletion')}`} className="underline decoration-dotted underline-offset-2 hover:text-mg-text">
           {CONTACT}
         </a>{' '}
-        with your restaurant’s name and city.
+        with your restaurant’s or shop’s name and city.
       </p>
       {dialog}
     </section>
   );
 }
 
-/** The header gear: Settings (bottom sheet on phones) with the account/data section. */
-export function EveSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Settings → Shops: the content studio for shops (sarees, clothes, anything sold), next to the restaurant one. */
+function ShopsSection({ inShops, onOpen }: { inShops: boolean; onOpen: (shops: boolean) => void }) {
+  return (
+    <section aria-labelledby="eve-shops" className="mb-5 border-b border-mg-border pb-5">
+      <h3 id="eve-shops" className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-mg-text">
+        <ShoppingBag size={15} aria-hidden="true" /> Shops
+      </h3>
+      <p className="text-[0.8125rem] leading-relaxed text-mg-muted">
+        Sell sarees, clothes or anything else? Eve makes today’s product kit for your shop: an Instagram post, a Reel, a
+        price card, an email and an SMS, in your voice.
+      </p>
+      <Button className="mt-3" variant="secondary" fullWidth onClick={() => onOpen(!inShops)}>
+        {inShops ? 'Back to the restaurant studio' : 'Open the Shops studio'}
+      </Button>
+    </section>
+  );
+}
+
+/** The header gear: Settings (bottom sheet on phones) with Shops and the account/data section. */
+export function EveSettings({
+  open,
+  onClose,
+  inShops = false,
+  onOpenShops,
+}: {
+  open: boolean;
+  onClose: () => void;
+  inShops?: boolean;
+  onOpenShops?: (shops: boolean) => void;
+}) {
   // After a deletion the screens still hold the old state in memory: closing starts Eve fresh.
   const [deleted, setDeleted] = useState(false);
   return (
@@ -144,6 +172,7 @@ export function EveSettings({ open, onClose }: { open: boolean; onClose: () => v
       <div className="-mx-3 mb-4">
         <LocalAiSetting />
       </div>
+      {onOpenShops && !deleted && <ShopsSection inShops={inShops} onOpen={onOpenShops} />}
       <AccountDataSection compact onDeleted={() => setDeleted(true)} />
     </Modal>
   );

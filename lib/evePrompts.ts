@@ -437,7 +437,14 @@ export function cleanParsedIntentStrict(v: unknown): ParsedIntentOut | null {
 }
 
 // ---------- /api/content-pack (text only; the images stay on the server) ----------
+/** Who the studio is for: a restaurant's dish of the day, or a shop's product of the day (sarees, clothes, anything sold). */
+export type BusinessKind = 'restaurant' | 'shop';
+export const businessKind = (v: unknown): BusinessKind => (v === 'shop' ? 'shop' : 'restaurant');
+
 export interface ContentPackInput {
+  /** For a shop the fields mean: restaurantName = shop name, cuisine = what it sells, signatureDishes = what it is
+   *  known for, dishName / dishDescription = today's product and its details. */
+  kind?: BusinessKind;
   dishName: string;
   dishDescription: string;
   restaurantName: string;
@@ -448,6 +455,13 @@ export interface ContentPackInput {
 }
 
 export function contentSharedContext(i: ContentPackInput): string {
+  if (i.kind === 'shop') {
+    return `Shop: ${i.restaurantName} (${i.cuisine ? `sells ${i.cuisine}` : 'a local shop'}, ${i.city})
+Brand voice: ${i.voice || 'warm, specific, craft-led'}
+Known for: ${i.signatureDishes || 'not provided'}
+Today's featured product: "${i.dishName}"
+Details: ${i.dishDescription || 'No details provided.'}`;
+  }
   return `Restaurant: ${i.restaurantName} (${i.cuisine}, ${i.city})
 Brand voice: ${i.voice || 'warm, specific, ingredient-led'}
 Signature dishes: ${i.signatureDishes}
@@ -475,29 +489,57 @@ export const COPY_CHANNELS = {
 } as const;
 export type CopyChannel = keyof typeof COPY_CHANNELS;
 export const COPY_CHANNEL_IDS = Object.keys(COPY_CHANNELS) as CopyChannel[];
+
+/** The same four channels for a shop. menuCard is the price card (same JSON shape; its tags are product tags). */
+export const SHOP_COPY_CHANNELS: Record<CopyChannel, string> = {
+  instagram: `  "instagram": {
+    "caption": "Instagram caption, 100-200 chars, brand voice, craft-led (material, weave or technique, motif, colour, finish, the occasion it suits), 1-2 line breaks ok, NO hashtags inside",
+    "hashtags": ["6-10 specific hashtags as bare words without # prefix (craft, product, city)"]
+  }`,
+  menuCard: `  "menuCard": {
+    "name": "price-tag or catalogue name for the product (sometimes the product name, sometimes a brand-voiced version)",
+    "description": "catalogue-style 1-2 sentence description: material, weave or technique, motif, colour, what it suits, max 35 words",
+    "suggestedPrice": "typical retail price in the currency of the shop's city, e.g. \\"₹14,500\\" in India or \\"$120\\" in the US; a short range is fine",
+    "allergenTags": ["3-6 short product tags: material, technique, border or finish, care (e.g. \\"dry clean only\\"), occasion"]
+  }`,
+  email: `  "email": {
+    "subject": "subject line under 55 chars, evocative, no clickbait",
+    "bodyHtml": "HTML email body in 2-3 short paragraphs. Use <p> tags. End with a CTA line (visit the shop, or call or message to see it). No images embedded."
+  }`,
+  sms: `  "sms": "single SMS under 155 chars, warm and direct, includes the product name"`,
+};
+const SHOP_RULES = `Never invent offers, discounts, certifications or hallmarks (GI tag, Silk Mark, pure zari, handloom mark) the shop did not mention; describe what the product looks and feels like instead.`;
+
+const channelsFor = (kind?: BusinessKind): Record<CopyChannel, string> => (kind === 'shop' ? SHOP_COPY_CHANNELS : COPY_CHANNELS);
 const COPY_LABEL: Record<CopyChannel, string> = {
   instagram: 'the Instagram post',
   menuCard: 'the menu card',
   email: 'the email',
   sms: 'the SMS',
 };
+const copyLabel = (c: CopyChannel, kind?: BusinessKind) => (kind === 'shop' && c === 'menuCard' ? 'the price card' : COPY_LABEL[c]);
+const copyBrief = (kind?: BusinessKind) =>
+  kind === 'shop'
+    ? `for today. Stay in the brand voice. Be specific about material, weave, technique, motif or colour — never generic praise. ${SHOP_RULES}`
+    : 'for tonight. Stay in the brand voice. Be specific about ingredient or technique cues — never generic praise.';
 
 /** All four channels in one prompt (server). */
-export function copyPrompt(sharedContext: string): string {
+export function copyPrompt(sharedContext: string, kind?: BusinessKind): string {
+  const ch = channelsFor(kind);
   return `${sharedContext}
 
-Generate marketing copy across 4 channels for tonight. Stay in the brand voice. Be specific about ingredient or technique cues — never generic praise. Strict JSON only:
+Generate marketing copy across 4 channels ${copyBrief(kind)} Strict JSON only:
 {
-${COPY_CHANNEL_IDS.map((c) => COPY_CHANNELS[c]).join(',\n')}
+${COPY_CHANNEL_IDS.map((c) => ch[c]).join(',\n')}
 }`;
 }
 /** One channel (device: small models write better, shorter answers one channel at a time). */
-export function copyChannelPrompt(sharedContext: string, channel: CopyChannel): string {
+export function copyChannelPrompt(sharedContext: string, channel: CopyChannel, kind?: BusinessKind): string {
   return `${sharedContext}
 
-Generate marketing copy for ${COPY_LABEL[channel]} for tonight. Stay in the brand voice. Be specific about ingredient or technique cues — never generic praise. Strict JSON only:
+Generate marketing copy for ${copyLabel(channel, kind)} ${copyBrief(kind)} Strict JSON only:
 {
-${COPY_CHANNELS[channel]}
+${channelsFor(kind)[channel]}
 }`;
 }
 
@@ -562,10 +604,14 @@ export function cleanCopyChannel<C extends CopyChannel>(channel: C, v: unknown):
   return null;
 }
 
-export function reelPrompt(sharedContext: string): string {
+export function reelPrompt(sharedContext: string, kind?: BusinessKind): string {
+  const subject =
+    kind === 'shop'
+      ? 'show this product at its best (the weave or texture up close, how it drapes, falls or is worn, the details that make it special)'
+      : 'show this dish coming to life';
   return `${sharedContext}
 
-Write a 15-second Instagram Reel storyboard with EXACTLY 3 short scenes that show this dish coming to life. Each scene must:
+Write a 15-second Instagram Reel storyboard with EXACTLY 3 short scenes that ${subject}. Each scene must:
 - Have a clear visual the camera shows
 - Have a 4-8 word voiceover line
 The voiceover lines should chain into ONE coherent 12-15 second monologue when read together.
@@ -611,7 +657,19 @@ export function cleanReel(v: unknown): ReelData | null {
 
 /** The Reel to show: the model's when it has 3 usable scenes, else a plain 3-scene one for the dish (never 4–6
  *  tiles with only 3 pictures painted). */
-export function reelOrDefault(v: unknown, dishName: string): ReelData {
+export function reelOrDefault(v: unknown, dishName: string, kind?: BusinessKind): ReelData {
+  if (kind === 'shop') {
+    return (
+      cleanReel(v) || {
+        scenes: [
+          { description: `Slow pan across ${clip(dishName, 80) || 'the product'} on the shop counter`, voiceover: 'New at the shop today' },
+          { description: 'Close-up of the weave, texture or finish in window light', voiceover: 'Look closer at the craft' },
+          { description: 'The piece unfolded, draped or worn', voiceover: 'Come and see it in person' },
+        ],
+        fullVoiceoverScript: 'New at the shop today. Look closer at the craft. Come and see it in person.',
+      }
+    );
+  }
   return (
     cleanReel(v) || {
       scenes: [

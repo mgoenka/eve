@@ -1,18 +1,88 @@
 import { useEffect, useRef, useState } from 'react';
-import { Wand2, RotateCcw, ChefHat, Lightbulb, Loader2, TrendingUp, Link as LinkIcon } from 'lucide-react';
+import { RotateCcw, ChefHat, Lightbulb, Loader2, ShoppingBag, TrendingUp, Link as LinkIcon } from 'lucide-react';
 import { CheckIcon, CopyIcon, DownloadIcon, SendIcon } from '../ui-kit/components/icons';
-import { CUISINES, DEMO_RESTAURANTS } from '../constants';
+import { CUISINES, DEMO_RESTAURANTS, DEMO_SHOPS, SHOP_CATEGORIES } from '../constants';
 import type { Cuisine, ContentPack, RestaurantBrand } from '../types';
 import { generateContentPack, postSpecial, restaurantMetrics, synthesize, suggestSpecial } from '../services/eveService';
 import type { SuggestSpecialResponse } from '../services/eveService';
 import { EveLogo } from './EveLogo';
-import { BRAND_KEY, loadBrand, saveBrand, shouldSaveBrand } from '../lib/brandStore';
+import { brandKey, loadBrand, saveBrand, shouldSaveBrand } from '../lib/brandStore';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, CreditsChip, IconButton, ReportContentButton, SparklesIcon, isNativeApp, speculativeAiAllowed, trackPulse, useCredits } from '../ui-kit';
 
 interface Props {
   onSwitchToDiner: () => void;
+  /** 'shop': the Shops studio (Settings → Shops): a shop's product of the day instead of a restaurant's dish. */
+  kind?: 'restaurant' | 'shop';
 }
+
+/** Everything the page says that differs between a restaurant and a shop. */
+const WORDS = {
+  restaurant: {
+    home: '/restaurant',
+    title: 'restaurants',
+    titleLabel: 'Eve · For Restaurants',
+    eyebrow: 'For restaurants',
+    intro:
+      'Tell Eve who you are. Skip the rest. From what you tell her and what she already knows of your reviews and food trends (no live search), she puts together a complete content pack — Instagram, Reel, menu card, email, SMS — in your voice. Use them anywhere.',
+    yours: 'Your restaurant',
+    name: 'Restaurant name',
+    category: 'Cuisine',
+    categoryHint: 'Eve infers from name + city',
+    signature: 'Signature dishes',
+    todayQ: "What's on tonight?",
+    todayHint: 'Optional. Leave blank and Eve picks one from what she already knows of your reviews and food trends.',
+    item: 'Dish name',
+    itemPicking: 'Eve is picking a dish…',
+    note: "Tonight's note",
+    notePlaceholder: 'e.g. Made with the new spice blend, small batch',
+    basis: (fromReviews: boolean) => (fromReviews ? 'what she knows diners praise here' : 'food trends she knows'),
+    generate: 'Generate tonight\u2019s look',
+    regenerate: 'Regenerate tonight\u2019s look',
+    different: 'Different dish',
+    differentTitle: 'Ask Eve for a different dish',
+    differentError: 'Eve couldn\u2019t pick another dish just now. Try again.',
+    generateError: 'Eve could not put tonight together.',
+    card: 'Menu card',
+    cardFile: 'menu',
+    cardReport: 'Report this menu card',
+    picture: 'AI-generated photo of the dish',
+    footer: 'Tomorrow night, drop a new dish — Eve does this again, on brand, in 60 seconds.',
+    igTaken: 'This restaurant is already connected to a different Instagram account from another device.',
+  },
+  shop: {
+    home: '/shop',
+    title: 'shops',
+    titleLabel: 'Eve · For Shops',
+    eyebrow: 'For shops',
+    intro:
+      'Sarees, clothes, crafts or anything else you sell. Tell Eve your shop and city and skip the rest. From what you tell her and what she already knows of your shop, the season and the festivals coming up (no live search), she puts together a complete content pack for today’s product — Instagram, Reel, price card, email, SMS — in your voice.',
+    yours: 'Your shop',
+    name: 'Shop name',
+    category: 'What you sell',
+    categoryHint: 'e.g. Banarasi silk sarees',
+    signature: 'Known for',
+    todayQ: 'What are you featuring today?',
+    todayHint: 'Optional. Leave blank and Eve picks a product from what she knows of your shop and the season.',
+    item: 'Product',
+    itemPicking: 'Eve is picking a product…',
+    note: 'Details',
+    notePlaceholder: 'e.g. Pure katan silk, real zari border, deep maroon, one piece only',
+    basis: (fromReviews: boolean) => (fromReviews ? 'what she knows customers praise here' : 'the season and what’s in demand'),
+    generate: 'Generate today\u2019s look',
+    regenerate: 'Regenerate today\u2019s look',
+    different: 'Different product',
+    differentTitle: 'Ask Eve for a different product',
+    differentError: 'Eve couldn\u2019t pick another product just now. Try again.',
+    generateError: 'Eve could not put today’s look together.',
+    card: 'Price card',
+    cardFile: 'price-card',
+    cardReport: 'Report this price card',
+    picture: 'AI-generated photo of the product',
+    footer: 'Tomorrow, feature a new piece — Eve does this again, on brand, in 60 seconds.',
+    igTaken: 'This shop is already connected to a different Instagram account from another device.',
+  },
+} as const;
 
 
 // lucide-react 1.x dropped brand marks, so the Instagram glyph lives here.
@@ -86,11 +156,14 @@ function ghostClass(value: string, ghost: string): string {
     : 'text-eve-cream placeholder:text-eve-cream/60 placeholder:italic placeholder:font-serif';
 }
 
-export function RestaurantView({ onSwitchToDiner }: Props) {
+export function RestaurantView({ onSwitchToDiner, kind = 'restaurant' }: Props) {
   const openRules = useOpenRules();
   const openSettings = useOpenSettings();
-  const [stored] = useState(loadBrand);
-  const seed = DEMO_RESTAURANTS[0];
+  const isShop = kind === 'shop';
+  const W = WORDS[kind];
+  const demos = isShop ? DEMO_SHOPS : DEMO_RESTAURANTS;
+  const [stored] = useState(() => loadBrand(kind));
+  const seed = demos[0];
 
   const [name, setName] = useState(stored?.name || seed.name);
   const [city, setCity] = useState(stored?.city || seed.city);
@@ -128,7 +201,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
   const [igAvailable, setIgAvailable] = useState<boolean>(false);
 
   // Stable brand id: slugified "name-city"
-  const brandId = `${(name || 'eve').toLowerCase()}-${(city || 'brand').toLowerCase()}`
+  const brandId = `${isShop ? 'shop-' : ''}${(name || 'eve').toLowerCase()}-${(city || 'brand').toLowerCase()}`
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
@@ -166,7 +239,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
     else
       setError(
         igStatus === 'taken'
-          ? 'This restaurant is already connected to a different Instagram account from another device.'
+          ? W.igTaken
           : igStatus === 'no_business_account'
             ? 'Instagram connected, but no Instagram business account was found. Switch the account to a business or creator account and try again.'
             : 'Instagram couldn\u2019t be connected just now. Please try again.'
@@ -184,15 +257,15 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
   // it starts with on a new device, or a profile a sync just filled in, is never written (see shouldSaveBrand).
   useEffect(() => {
     const next = { name, city, cuisine, voice, signatureDishes: signature };
-    if (shouldSaveBrand(next, loadBrand(), seed)) saveBrand(next);
+    if (shouldSaveBrand(next, loadBrand(kind), seed)) saveBrand(next, kind);
   }, [name, city, cuisine, voice, signature]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The profile changed in another tab or came in from another device (the kit's backup sync fires 'storage'):
   // show it, so the next edit builds on it instead of writing the old one back.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== BRAND_KEY) return;
-      const b = loadBrand();
+      if (e.key !== brandKey(kind)) return;
+      const b = loadBrand(kind);
       if (!b) return;
       setName(b.name || seed.name);
       setCity(b.city || seed.city);
@@ -226,6 +299,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         city: city.trim(),
         cuisine,
         signatureDishes: signature,
+        kind,
       },
       { background: true }
     )
@@ -270,6 +344,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
           city: city.trim(),
           cuisine,
           signatureDishes: signature,
+          kind,
         }, { signal: ctrl.signal });
         useDish = result.dishName;
         useDesc = result.dishDescription;
@@ -286,10 +361,11 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         voice,
         city,
         signatureDishes: signature,
+        kind,
         fresh: regenerating,
       }, { signal: ctrl.signal });
       setPack(result);
-      trackPulse('use', 'content-pack'); // a restaurant content pack made (usage counts, nothing personal)
+      trackPulse('use', isShop ? 'shop-pack' : 'content-pack'); // a content pack made (usage counts, nothing personal)
 
       if (result.reel.fullVoiceoverScript) {
         synthesize(result.reel.fullVoiceoverScript, 'reel')
@@ -297,7 +373,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
           .catch(() => {});
       }
     } catch (err: any) {
-      if (!ctrl.signal.aborted) setError(err?.message || 'Eve could not put tonight together.');
+      if (!ctrl.signal.aborted) setError(err?.message || W.generateError);
     } finally {
       if (generateAbortRef.current === ctrl) generateAbortRef.current = null;
       generatingRef.current = false;
@@ -319,6 +395,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
         city: city.trim(),
         cuisine,
         signatureDishes: signature,
+        kind,
         fresh: true,
       });
       if (seq !== suggestSeqRef.current) return;
@@ -327,7 +404,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
       setDishDescription(result.dishDescription);
       setPack(null);
     } catch (err: any) {
-      if (seq === suggestSeqRef.current) setError(err?.message || 'Eve couldn\u2019t pick another dish just now. Try again.');
+      if (seq === suggestSeqRef.current) setError(err?.message || W.differentError);
     } finally {
       pickingRef.current = false;
       if (seq === suggestSeqRef.current) setSuggesting(false);
@@ -462,10 +539,10 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
   return (
     <div className="relative z-10 min-h-dvh flex flex-col">
       <AppHeader
-        title={<>Eve<span className="hidden md:inline"> · restaurants</span></>}
+        title={<>Eve<span className="hidden md:inline"> · {W.title}</span></>}
         icon={<EveLogo size={26} />}
-        onTitleClick={() => { window.location.href = '/restaurant'; }}
-        titleLabel="Eve · For Restaurants"
+        onTitleClick={() => { window.location.href = W.home; }}
+        titleLabel={W.titleLabel}
         onRules={openRules}
         rulesLabel="How Eve works"
         onSettings={openSettings}
@@ -486,29 +563,36 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
       <main className="flex-1 max-w-4xl mx-auto w-full px-4 md:px-8 py-8">
         <div className="mb-7">
           <p className="text-mg-2xs tracking-wide text-eve-gold/80 italic font-serif mb-2">
-            For restaurants
+            {W.eyebrow}
           </p>
           <h1 className="font-serif text-4xl md:text-5xl leading-tight">
-            <span className="text-eve-cream">Every <span className="italic"><span className="text-shimmer">eve</span><span className="text-eve-cream/95">ning</span></span>, </span>
-            <span className="text-shimmer italic">told beautifully.</span>
+            {isShop ? (
+              <>
+                <span className="text-eve-cream">Every piece, </span>
+                <span className="text-shimmer italic">told beautifully.</span>
+              </>
+            ) : (
+              <>
+                <span className="text-eve-cream">Every <span className="italic"><span className="text-shimmer">eve</span><span className="text-eve-cream/95">ning</span></span>, </span>
+                <span className="text-shimmer italic">told beautifully.</span>
+              </>
+            )}
           </h1>
           <p className="mt-3 text-eve-cream/70 text-base leading-relaxed max-w-2xl font-serif italic">
-            Tell Eve who you are. Skip the rest. From what you tell her and what she already knows of your
-            reviews and food trends (no live search), she puts together a complete content pack — Instagram, Reel, menu card, email, SMS — in
-            your voice. Use them anywhere.
+            {W.intro}
           </p>
         </div>
 
         {/* BRAND + DISH (single block) */}
         <section className="rounded-3xl border border-white/10 bg-white/[0.03] backdrop-blur p-6 md:p-8">
           <p className="text-xs tracking-wide text-eve-gold/80 italic font-serif mb-1">
-            Your restaurant
+            {W.yours}
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
             <div>
               <label htmlFor="rv-name" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
-                Restaurant name
+                {W.name}
               </label>
               <input
                   id="rv-name"
@@ -538,7 +622,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
             </div>
             <div>
               <label htmlFor="rv-cuisine" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
-                Cuisine <span className="opacity-75">(optional — Eve will infer)</span>
+                {W.category} <span className="opacity-75">(optional — Eve will infer)</span>
               </label>
               <input
                   id="rv-cuisine"
@@ -547,13 +631,19 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                 maxLength={40}
                 onChange={(e) => setCuisine(e.target.value as Cuisine)}
                 onFocus={(e) => { if (e.target.value === seed.cuisine) e.target.select(); }}
-                placeholder="Eve infers from name + city"
-                list="restaurant-cuisine-suggestions"
+                placeholder={W.categoryHint}
+                list={isShop ? 'shop-category-suggestions' : 'restaurant-cuisine-suggestions'}
                 className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] ${ghostClass(cuisine, seed.cuisine)}`}
               />
-              <datalist id="restaurant-cuisine-suggestions">
-                {CUISINES.map((c) => (<option key={c.id} value={c.id} />))}
-              </datalist>
+              {isShop ? (
+                <datalist id="shop-category-suggestions">
+                  {SHOP_CATEGORIES.map((c) => (<option key={c} value={c} />))}
+                </datalist>
+              ) : (
+                <datalist id="restaurant-cuisine-suggestions">
+                  {CUISINES.map((c) => (<option key={c.id} value={c.id} />))}
+                </datalist>
+              )}
             </div>
             <div>
               <label htmlFor="rv-voice" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
@@ -575,7 +665,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
 
           <div className="mt-4">
             <label htmlFor="rv-signature" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
-              Signature dishes <span className="opacity-75">(optional)</span>
+              {W.signature} <span className="opacity-75">(optional)</span>
             </label>
             <textarea
                   id="rv-signature"
@@ -591,7 +681,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
 
           <div className="mt-4 flex flex-wrap gap-2">
             {/* A–Z (pick lists are alphabetical); DEMO_RESTAURANTS[0] stays the placeholder seed. */}
-            {[...DEMO_RESTAURANTS].sort((a, b) => a.name.localeCompare(b.name)).map((d) => (
+            {[...demos].sort((a, b) => a.name.localeCompare(b.name)).map((d) => (
               <button
                 key={d.id}
                 onClick={() => {
@@ -623,23 +713,23 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
           {/* WHAT'S ON TONIGHT — same page, just before Generate button */}
           <div className="mt-7 pt-7 border-t border-white/10">
             <p className="text-xs tracking-wide text-eve-gold/80 italic font-serif mb-1">
-              What's on tonight?
+              {W.todayQ}
             </p>
             <p className="text-[0.8125rem] text-eve-cream/65 italic font-serif mb-3">
-              Optional. Leave blank and Eve picks one from what she already knows of your reviews and food trends.
+              {W.todayHint}
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-1">
                 <label htmlFor="rv-dish" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
-                  Dish name
+                  {W.item}
                 </label>
                 <input
                   id="rv-dish"
                   value={dishName}
                   maxLength={80}
                   onChange={(e) => setDishName(e.target.value)}
-                  placeholder={suggesting ? 'Eve is picking a dish…' : (suggestion?.dishName || 'Eve will pick one')}
+                  placeholder={suggesting ? W.itemPicking : (suggestion?.dishName || 'Eve will pick one')}
                   className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] ${
                     !dishName
                       ? 'text-eve-cream placeholder:text-eve-cream/55 placeholder:italic placeholder:font-serif'
@@ -649,7 +739,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
               </div>
               <div className="md:col-span-2">
                 <label htmlFor="rv-note" className="block text-xs tracking-wide text-eve-cream/65 font-medium mb-1.5">
-                  Tonight's note <span className="opacity-75">(optional)</span>
+                  {W.note} <span className="opacity-75">(optional)</span>
                 </label>
                 {/* Grows with its text (two lines at least): Eve's note is a sentence or two, and one line cut it off. */}
                 <textarea
@@ -658,7 +748,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   value={dishDescription}
                   maxLength={400}
                   onChange={(e) => setDishDescription(e.target.value)}
-                  placeholder={suggestion?.dishDescription || 'e.g. Made with the new spice blend, small batch'}
+                  placeholder={suggestion?.dishDescription || W.notePlaceholder}
                   className={`w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none text-[0.9375rem] leading-relaxed resize-none field-sizing-content min-h-[4.75rem] max-h-60 ${
                     !dishDescription
                       ? 'text-eve-cream placeholder:text-eve-cream/55 placeholder:italic placeholder:font-serif'
@@ -670,7 +760,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
 
             {suggestion && !pack && (
               <p className="mt-3 text-mg-2xs text-eve-cream/55 italic font-serif">
-                Eve suggested <span className="text-eve-gold">{suggestion.dishName}</span> based on {suggestion.mode === 'from_reviews' ? 'what she knows diners praise here' : 'food trends she knows'}.
+                Eve suggested <span className="text-eve-gold">{suggestion.dishName}</span> based on {W.basis(suggestion.mode === 'from_reviews')}.
                 {suggestion.alternatives?.length > 0 && (
                   <>
                     {' Or try: '}
@@ -713,8 +803,8 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                     : 'bg-eve-ink-soft text-eve-gold border-eve-gold/25 hover:bg-mg-surface-2 hover:border-eve-gold/45 disabled:bg-eve-ink disabled:text-eve-cream/35 disabled:border-white/10 disabled:cursor-not-allowed shadow-lg shadow-eve-gold/15'
                 }`}
               >
-                {generating ? <Loader2 size={16} className="animate-spin" /> : <ChefHat size={18} />}
-                {generating ? 'Eve is making your kit…' : pack ? 'Regenerate tonight\u2019s look' : 'Generate tonight\u2019s look'}
+                {generating ? <Loader2 size={16} className="animate-spin" /> : isShop ? <ShoppingBag size={18} /> : <ChefHat size={18} />}
+                {generating ? 'Eve is making your kit…' : pack ? W.regenerate : W.generate}
               </button>
               {generating && (
                 <button
@@ -730,13 +820,14 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                   disabled={suggesting}
                   aria-busy={suggesting || undefined}
                   className="hit-44 relative inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-eve-cream/70 hover:text-eve-cream transition-colors disabled:opacity-60 disabled:cursor-wait"
-                  title="Ask Eve for a different dish"
+                  title={W.differentTitle}
                 >
                   {suggesting ? <Loader2 size={12} className="animate-spin" /> : <Lightbulb size={12} />}
-                  Different dish
+                  {W.different}
                 </button>
               )}
-              {pack && (
+              {/* Eve's index is for diners planning evenings: shops share their kit everywhere else. */}
+              {pack && !isShop && (
                 <button
                   onClick={publishToEve}
                   disabled={posted || publishing}
@@ -789,7 +880,7 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
                     className="-my-1.5"
                     label="Report this Instagram post"
                     content={() =>
-                      `Instagram post for ${pack.dishName} (${name}, ${city})\nCaption: ${pack.instagramPost.caption}\nHashtags: ${pack.instagramPost.hashtags.map((h) => '#' + h).join(' ')}${pack.instagramPost.imageData ? '\nImage: AI-generated photo of the dish' : ''}`
+                      `Instagram post for ${pack.dishName} (${name}, ${city})\nCaption: ${pack.instagramPost.caption}\nHashtags: ${pack.instagramPost.hashtags.map((h) => '#' + h).join(' ')}${pack.instagramPost.imageData ? `\nImage: ${W.picture}` : ''}`
                     }
                     contentKey={`post|${pack.dishName}|${pack.instagramPost.caption}`}
                   />
@@ -935,22 +1026,22 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
             {/* Menu Card */}
             <section className="rounded-3xl border border-white/10 bg-white/[0.04] backdrop-blur overflow-hidden animate-fade-in-up">
               <header className="px-5 py-3 flex items-center justify-between border-b border-white/5">
-                <span className="text-xs tracking-wide text-eve-gold/80 italic font-serif">Menu card</span>
+                <span className="text-xs tracking-wide text-eve-gold/80 italic font-serif">{W.card}</span>
                 <div className="flex items-center gap-1">
                 <ReportContentButton
                   app="eve"
                   kind="menu"
                   className="-my-1.5"
-                  label="Report this menu card"
+                  label={W.cardReport}
                   content={() =>
-                    `Menu card (${name}, ${city}): ${pack.menuCard.name}${pack.menuCard.suggestedPrice ? ` ${pack.menuCard.suggestedPrice}` : ''}\n${pack.menuCard.description}\nTags: ${pack.menuCard.allergenTags.join(', ')}`
+                    `${W.card} (${name}, ${city}): ${pack.menuCard.name}${pack.menuCard.suggestedPrice ? ` ${pack.menuCard.suggestedPrice}` : ''}\n${pack.menuCard.description}\nTags: ${pack.menuCard.allergenTags.join(', ')}`
                   }
                   contentKey={`menu|${pack.menuCard.name}|${pack.menuCard.description}`}
                 />
                 <button
                   onClick={() =>
                     downloadText(
-                      `${pack.menuCard.name.replace(/\s+/g, '-')}-menu.txt`,
+                      `${pack.menuCard.name.replace(/\s+/g, '-')}-${W.cardFile}.txt`,
                       `${pack.menuCard.name} ${pack.menuCard.suggestedPrice ? `— ${pack.menuCard.suggestedPrice}` : ''}\n${pack.menuCard.description}\n\n${pack.menuCard.allergenTags.join(' · ')}`
                     )
                   }
@@ -1034,14 +1125,14 @@ export function RestaurantView({ onSwitchToDiner }: Props) {
           <div className="mt-8 max-w-2xl mx-auto text-center text-mg-2xs tracking-wide uppercase text-eve-cream/60">
             <span className="inline-flex items-center gap-2">
               <RotateCcw size={11} />
-              <span>Tomorrow night, drop a new dish — Eve does this again, on brand, in 60 seconds.</span>
+              <span>{W.footer}</span>
             </span>
           </div>
         )}
       </main>
 
       <AppFooter>
-        <p className="text-xs text-white/55 tracking-[0.3em] uppercase">Eve · For Restaurants</p>
+        <p className="text-xs text-white/55 tracking-[0.3em] uppercase">{W.titleLabel}</p>
       </AppFooter>
     </div>
   );

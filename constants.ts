@@ -173,6 +173,39 @@ export const SAMPLE_QUERIES: SampleQuery[] = sortedByLabel<SampleQuery>([
 // Real Bay Area restaurants used as defaults so the demo is always honest.
 // Cuisine + signatureDishes + voice are inferred at runtime via Google Search
 // if the owner skips them. Display labels are TitleCase.
+// The Shops studio's examples (the first is the form's starting placeholder).
+export const DEMO_SHOPS = [
+  {
+    id: 'dhanuka_silks',
+    name: 'Dhanuka Silks',
+    city: 'Varanasi, UP',
+    cuisine: 'Banarasi silk sarees',
+    voice:
+      'Proud, heritage-rich, unhurried. Speaks like a family that has known weavers for generations: names the weave, the zari and the motif, never shouts discounts.',
+    signatureDishes:
+      'Kadhua Banarasi katan silk sarees, tanchoi and jamawar weaves, Banarasi georgette sarees, brocade dupattas, Banarasi silk lehenga fabric',
+    primaryColor: '#9f1239',
+  },
+];
+
+/** What a shop might sell (suggestions for the Shops studio's "What you sell" field). */
+export const SHOP_CATEGORIES = [
+  'Banarasi silk sarees',
+  'Sarees',
+  'Handloom textiles',
+  'Clothing',
+  'Menswear',
+  'Ethnic wear',
+  'Kidswear',
+  'Fabrics',
+  'Jewellery',
+  'Footwear',
+  'Handicrafts',
+  'Home decor',
+  'Bakery',
+  'Sweets',
+];
+
 export const DEMO_RESTAURANTS = [
   {
     id: 'sattvik',

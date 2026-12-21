@@ -94,20 +94,30 @@ const APP_RULES: RuleSection[] = [
       'Publish to Eve diners features your special to people planning evenings nearby, up to 3 specials a day. Links are removed from captions. Eve only picks a posted special as an evening’s dinner when it was published from the device that connected the restaurant’s Instagram. After you publish, Eve shows how many specials you featured this week and how many evenings she planned at your restaurant.',
     ],
   },
+  {
+    title: 'For shops',
+    icon: '🛍️',
+    items: [
+      'Settings (the gear) → Shops → Open the Shops studio. It works like the restaurant page, for sarees, clothes or anything else a shop sells. Enter your shop and city; what you sell, your voice and what you’re known for are optional.',
+      'Eve suggests a product to feature today from what she already knows of your shop and from the season, weddings and festivals coming up. Different product asks for another idea. Or type your own product and its details.',
+      'Generate today’s look makes an Instagram post, a 3-scene Reel storyboard with voiceover, a price card (with a typical price in your currency and product tags), an email and an SMS. It uses 4 of the hour’s paintings. Eve never adds offers or certifications you didn’t mention.',
+      'The shop profile is kept on this device, apart from your restaurant profile. Shop kits aren’t published to Eve diners; share them on Instagram or anywhere else.',
+    ],
+  },
   aiContentRuleSection(
-    'evening plans, Eve’s lines and replies, stop pictures and restaurant content packs',
+    'evening plans, Eve’s lines and replies, stop pictures and restaurant and shop content packs',
     'on each stop card, next to what Eve says, under the plan title and on each content card'
   ),
   {
     title: 'Your data',
     icon: '🔒',
     items: [
-      'There is no sign-in. Recent evenings and your restaurant profile are kept on this device and backed up to the cloud under a private key (the cloud button at the top of the planner, or ⋯ then Sync on a phone; you can turn it off there). Pictures stay on this device.',
+      'There is no sign-in. Recent evenings and your restaurant and shop profiles are kept on this device and backed up to the cloud under a private key (the cloud button at the top of the planner, or ⋯ then Sync on a phone; you can turn it off there). Pictures stay on this device.',
       'New phone or the website? On the old device tap the cloud, then Get a link code, and enter the code (or scan the QR) on the new one. Lost the phone? Restore with your recovery key from the same screen. Export to file and Import from file work without the cloud.',
       'Unlink this device (same screen, once it has backed up) stops sharing with your other devices: this one keeps its own copy of your evenings under a new recovery key, and the others keep theirs. Link again any time with a new code.',
       'Specials you publish to Eve diners, and an Instagram connection, are stored on Eve’s server and linked to this device.',
       'Settings (the gear) → Delete my account and data removes all of it, the cloud backup too, and resets Eve on this device.',
-      'With Settings → Use this device’s AI on, phones and browsers with their own AI write Eve’s lines, story, narration, replies and restaurant copy on the device, with no Sparks used. Plans, pictures, the menu card and her voice still use Eve’s server.',
+      'With Settings → Use this device’s AI on, phones and browsers with their own AI write Eve’s lines, story, narration, replies and restaurant and shop copy on the device, with no Sparks used. Plans, pictures, the menu or price card and her voice still use Eve’s server.',
     ],
   },
   {
@@ -123,6 +133,7 @@ const HOME_TITLE = 'Mohit\u2019s Eve \u2014 Plan a Night Out';
 type Route =
   | { kind: 'diner' }
   | { kind: 'restaurant' }
+  | { kind: 'shop' }
   | { kind: 'pricing' }
   | { kind: 'data' }
   | { kind: 'city'; slug: string };
@@ -138,6 +149,7 @@ function getRoute(): Route {
   if (typeof window === 'undefined') return { kind: 'diner' };
   const path = window.location.pathname.replace(/\/+$/, '');
   if (path.startsWith('/restaurant')) return { kind: 'restaurant' };
+  if (path === '/shop' || path === '/shops') return { kind: 'shop' };
   if (path === '/pricing') return { kind: 'pricing' };
   if (path === '/delete-data') return { kind: 'data' };
   const slug = path.replace(/^\//, '');
@@ -197,6 +209,7 @@ export default function App() {
 
   useEffect(() => {
     if (route.kind === 'restaurant') document.title = 'Eve · For Restaurants';
+    else if (route.kind === 'shop') document.title = 'Eve · For Shops';
     else if (route.kind === 'pricing') document.title = 'Eve · Pricing';
     else if (route.kind === 'data') document.title = 'Eve · Delete my account and data';
     else if (route.kind === 'city') {
@@ -218,9 +231,9 @@ export default function App() {
     window.history.replaceState(window.history.state, '', url);
     setRoute({ kind: 'diner' });
   };
-  const navigate = (kind: 'diner' | 'restaurant' | 'pricing') => {
+  const navigate = (kind: 'diner' | 'restaurant' | 'shop' | 'pricing') => {
     if (kind === 'diner') return showPlanner();
-    window.history.replaceState(window.history.state, '', kind === 'restaurant' ? '/restaurant' : '/pricing');
+    window.history.replaceState(window.history.state, '', `/${kind}`);
     setRoute({ kind });
   };
 
@@ -233,8 +246,9 @@ export default function App() {
 
   let screen;
   const city = route.kind === 'city' ? findCity(route.slug) : undefined;
-  if (route.kind === 'restaurant') {
-    screen = <RestaurantView onSwitchToDiner={() => navigate('diner')} />;
+  if (route.kind === 'restaurant' || route.kind === 'shop') {
+    // Keyed by kind: the restaurant and the shop each start from their own saved profile.
+    screen = <RestaurantView key={route.kind} kind={route.kind} onSwitchToDiner={() => navigate('diner')} />;
   } else if (route.kind === 'pricing') {
     screen = <PricingPage onBack={() => navigate('diner')} />;
   } else if (route.kind === 'data') {
@@ -260,7 +274,15 @@ export default function App() {
         <Suspense fallback={<ScreenFallback />}>{screen}</Suspense>
       </div>
       {rulesOpen && <RulesOverlay appName="Eve" subtitle="How Eve works" sections={APP_RULES} onClose={closeRules} />}
-      <EveSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <EveSettings
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        inShops={route.kind === 'shop'}
+        onOpenShops={(shops) => {
+          setSettingsOpen(false);
+          navigate(shops ? 'shop' : 'restaurant');
+        }}
+      />
     </RulesContext.Provider>
   );
 }

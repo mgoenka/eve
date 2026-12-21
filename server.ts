@@ -21,6 +21,7 @@ import {
   cleanSpokenLine,
   cleanStory,
   storyKeysFor,
+  businessKind,
   contentSharedContext,
   copyPrompt,
   copyChannelPrompt,
@@ -1485,10 +1486,13 @@ app.post('/api/plan-experience/narration', metered('narration', estNarration, as
 app.post('/api/content-pack', metered('content-pack', estContentPack, async (req, res) => {
   if (!ai) return jsonError(res, 503, 'GEMINI_API_KEY not configured');
 
+  // A shop's product of the day uses the same fields (restaurantName = shop, cuisine = what it sells, dish = product).
+  const kind = businessKind(req.body?.kind);
+  const isShop = kind === 'shop';
   const dishName: string = str(req.body?.dishName, 120);
   const dishDescription: string = str(req.body?.dishDescription, 400);
   const restaurantName: string = str(req.body?.restaurantName, 120);
-  const cuisine: string = str(req.body?.cuisine, 40) || 'fusion';
+  const cuisine: string = str(req.body?.cuisine, 40) || (isShop ? '' : 'fusion');
   const voice: string = str(req.body?.voice, 300);
   const city: string = str(req.body?.city, 120);
   const signatureDishes: string = str(req.body?.signatureDishes, 400);
@@ -1499,7 +1503,7 @@ app.post('/api/content-pack', metered('content-pack', estContentPack, async (req
 
   // A content pack is 3 text calls + 4 images. Identical inputs return the
   // pack we already made; a fresh one reserves its 4 images up front.
-  const packKey = cacheKey(dishName, dishDescription, restaurantName, cuisine, voice, city, signatureDishes);
+  const packKey = cacheKey(kind, dishName, dishDescription, restaurantName, cuisine, voice, city, signatureDishes);
   const cachedPack = req.body?.fresh ? undefined : contentPackCache.get(packKey);
   if (cachedPack) {
     res.set('X-Eve-Cache', 'hit');
@@ -1508,7 +1512,7 @@ app.post('/api/content-pack', metered('content-pack', estContentPack, async (req
   const PACK_IMAGES = 4;
   if (!takeImages(req, res, PACK_IMAGES)) return;
 
-  const sharedContext = contentSharedContext({ dishName, dishDescription, restaurantName, cuisine, voice, city, signatureDishes });
+  const sharedContext = contentSharedContext({ kind, dishName, dishDescription, restaurantName, cuisine, voice, city, signatureDishes });
   // Text the visitor's own device already wrote (on-device AI, free): checked like model output,
   // and it skips those text calls here. The pictures are always made here.
   const local = cleanLocalPackText(req.body?.local);
@@ -1520,7 +1524,7 @@ app.post('/api/content-pack', metered('content-pack', estContentPack, async (req
     const str = { type: Type.STRING };
     const strList = { type: Type.ARRAY, items: { type: Type.STRING } };
     const menuResp = await generateText({
-      contents: copyChannelPrompt(sharedContext, 'menuCard'),
+      contents: copyChannelPrompt(sharedContext, 'menuCard', kind),
       maxOutputTokens: 1024,
       config: { temperature: 0.8 },
       schema: {
@@ -1550,7 +1554,7 @@ app.post('/api/content-pack', metered('content-pack', estContentPack, async (req
     const str = { type: Type.STRING };
     const strList = { type: Type.ARRAY, items: { type: Type.STRING } };
     const copyResp = await generateText({
-      contents: copyPrompt(sharedContext),
+      contents: copyPrompt(sharedContext, kind),
       maxOutputTokens: 3072,
       config: { temperature: 0.8 },
       schema: {
@@ -1579,7 +1583,18 @@ app.post('/api/content-pack', metered('content-pack', estContentPack, async (req
     return aiFailed(res, err, 'Copy generation failed');
   }
 
-  const heroImagePrompt = `Editorial food photography of "${dishName}" at ${restaurantName}, a ${cuisine} restaurant.
+  const heroImagePrompt = isShop
+    ? `Editorial product photography of "${dishName}" from ${restaurantName}${cuisine ? `, a shop selling ${cuisine}` : ''} in ${city}.
+${dishDescription ? `Product notes: ${dishDescription}` : ''}
+The product is the single hero of the frame. For fabric, sarees and clothing: drape or fold it so the weave, motifs, border and sheen read clearly, in soft warm window light, on carved wood, a brass tray or a quiet shop counter. For other goods: one hero piece, styled simply. True-to-life colours, rich texture detail.
+
+CRITICAL composition rules:
+- Image must be FULL-BLEED — every pixel of the frame, including all four edges and corners, is part of the scene.
+- NO white background, NO pale studio backdrop, NO white border, NO white margin around the product.
+- Fill any empty space with warm shadow, wood, soft fabric folds, or an out-of-focus shop interior.
+- NO people's faces, NO text, NO logos, NO watermarks, NO price tags, NO captions.
+- Square aspect ratio. Subject reaches the edges of the frame.`
+    : `Editorial food photography of "${dishName}" at ${restaurantName}, a ${cuisine} restaurant.
 ${dishDescription ? `Dish notes: ${dishDescription}` : ''}
 Cinematic dusk-warm lighting, single hero plate composition, slightly overhead angle, rustic ceramic tableware, natural linens, one ingredient prop in soft focus background. Warm color palette appropriate to the cuisine.
 
@@ -1594,7 +1609,7 @@ CRITICAL composition rules:
   let reelData: unknown = local.reel ?? null;
   if (!reelData) try {
     const reelResp = await generateText({
-      contents: reelPrompt(sharedContext),
+      contents: reelPrompt(sharedContext, kind),
       maxOutputTokens: 1536,
       config: { temperature: 0.85 },
       schema: {
@@ -1618,7 +1633,7 @@ CRITICAL composition rules:
     reelData = null;
   }
   // Exactly the 3 scenes that get pictures, whatever the model wrote.
-  const reel = reelOrDefault(reelData, dishName);
+  const reel = reelOrDefault(reelData, dishName, kind);
 
   let heroImageData: string | undefined;
   let heroImageMime: string | undefined;
@@ -1637,7 +1652,7 @@ CRITICAL composition rules:
     reel.scenes.map(async (scene) => {
       try {
         const img = await generateImage(
-          `${sharedContext}\n\nScene from a 15-second Reel: ${scene.description}.\nEditorial food/restaurant photography style. Warm dusk light.\n\nCRITICAL: Image MUST be full-bleed with NO white background, NO cream background, NO pale studio backdrop, NO white border. Fill all four edges with the scene — deep shadow, dim ambient warmth, or out-of-focus interior. NO text, NO logos. Square aspect ratio.`
+          `${sharedContext}\n\nScene from a 15-second Reel: ${scene.description}.\n${isShop ? 'Editorial product photography style, the product the hero; texture and colour true to life. Warm window light. NO faces.' : 'Editorial food/restaurant photography style. Warm dusk light.'}\n\nCRITICAL: Image MUST be full-bleed with NO white background, NO cream background, NO pale studio backdrop, NO white border. Fill all four edges with the scene — deep shadow, dim ambient warmth, or out-of-focus interior. NO text, NO logos. Square aspect ratio.`
         );
         if (img) return await toJpeg(img);
       } catch (err: any) {
@@ -1693,6 +1708,89 @@ CRITICAL composition rules:
   sendWithLimit(req, res, packBody);
 }));
 
+/** A shop's product of the day (the Shops studio): from what Eve knows of the shop, the season and festivals near. */
+async function suggestShopProduct(
+  req: express.Request,
+  res: express.Response,
+  input: { shopName: string; city: string; category: string; knownFor: string },
+) {
+  let { category, knownFor } = input;
+  const { shopName, city } = input;
+  // The month matters for a shop (wedding season, festivals, winter shawls): it is part of the cache key.
+  const month = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const key = cacheKey('shop', shopName, city, category, knownFor, month);
+  if (!req.body?.fresh) {
+    const cached = suggestCache.get(key);
+    if (cached) {
+      res.set('X-Eve-Cache', 'hit');
+      return res.json(cached);
+    }
+  }
+  if (!category || !knownFor) {
+    try {
+      const inferResp = await generateText({
+        contents: `From what you know about the shop "${shopName}" in "${city}" (no live lookup), return strict JSON only:
+{
+  "category": "what it sells, 2-5 words (e.g. Banarasi silk sarees, menswear, handloom textiles, silver jewellery)",
+  "knownFor": "comma-separated list of 3-5 products or lines the shop is best known for"
+}
+If you don't know the shop, infer plausibly from the name and city and return your best guess.`,
+        maxOutputTokens: 1024,
+        config: { temperature: 0.3 },
+      });
+      const inferred = safeParseJson<{ category?: string; knownFor?: string }>(inferResp.text || '');
+      if (!category && inferred?.category) category = str(inferred.category, 40);
+      if (!knownFor && inferred?.knownFor) knownFor = str(inferred.knownFor, 400);
+    } catch (err) {
+      console.warn('shop inference failed, using defaults', err);
+    }
+  }
+
+  const prompt = `You are a retail merchandising agent for a local shop. The shop: ${shopName} in ${city}${category ? `, selling ${category}` : ''}. Known for: ${knownFor || 'not provided'}. It is ${month}.
+
+Work from what you already know (no live lookup). Pick ONE product to feature today.
+
+Step 1: If you know what customers or reviews praise at "${shopName}" in "${city}", set mode = "from_reviews" and feature that product. Summarize the praise in rationale.
+
+Step 2: Otherwise set mode = "from_trending". Pick a product the shop very plausibly stocks that fits this month: the season, weddings and festivals coming up in ${city}, gifting, weather. Explain the timing in rationale.
+
+Name a specific product a customer could ask for (craft, material, colour or motif), e.g. "Kadhua Banarasi katan silk saree in deep maroon", never a vague category.
+
+OUTPUT FORMAT — VERY IMPORTANT:
+- Return ONE JSON object and NOTHING ELSE. No prose, no markdown code fences.
+- The very first character of your response must be \`{\` and the very last character must be \`}\`.
+
+Schema:
+{
+  "mode": "from_reviews" | "from_trending",
+  "dishName": "the specific product name",
+  "dishDescription": "1-2 sentences in the owner's voice: material, weave or technique, motif, colour, what it suits; max 40 words",
+  "rationale": "1-2 sentences: what customers praise (from_reviews) or why it fits this month (from_trending)",
+  "alternatives": [
+    { "dishName": "alt 1 product", "rationale": "one-sentence why" },
+    { "dishName": "alt 2 product", "rationale": "one-sentence why" }
+  ],
+  "recommendedRestaurants": []
+}
+
+Constraints:
+- Do not invent reviewer names, offers, discounts or certifications (GI tag, Silk Mark).
+- Output JSON ONLY.`;
+
+  try {
+    const response = await generateText({ contents: prompt, maxOutputTokens: 3072, config: { temperature: 0.6 } });
+    const parsed = cleanSuggestion(safeParseJson(response.text || ''));
+    if (!parsed) return jsonError(res, 502, 'Suggest returned non-JSON');
+    // Other shops are never recommended (that list is the restaurant page's).
+    const body = { ...parsed, recommendedRestaurants: [], usedSearch: false };
+    suggestCache.set(key, body);
+    res.json(body);
+  } catch (err: any) {
+    console.error('suggest-shop-product failed:', err?.message || err);
+    aiFailed(res, err, 'Suggest failed');
+  }
+}
+
 app.post('/api/suggest-special', metered('suggest-special', estSuggest, async (req, res) => {
   if (!ai) return jsonError(res, 503, 'GEMINI_API_KEY not configured');
 
@@ -1704,6 +1802,7 @@ app.post('/api/suggest-special', metered('suggest-special', estSuggest, async (r
   if (!restaurantName || !city) {
     return jsonError(res, 400, 'restaurantName and city required');
   }
+  if (businessKind(req.body?.kind) === 'shop') return suggestShopProduct(req, res, { shopName: restaurantName, city, category: cuisine, knownFor: signatureDishes });
 
   // The restaurant page asks for a suggestion on every visit; identical
   // lookups are served from memory. "Pick a different dish" sends fresh:true.
@@ -2111,6 +2210,9 @@ app.get('/api/auth/instagram/start', (req, res) => {
   res.redirect(instagramLib.buildAuthUrl(signState(brandId)));
 });
 
+// Shops' brand ids start with "shop-" (the Shops studio): Instagram sends them back there.
+const igHome = (brandId: string) => (brandId.startsWith('shop-') ? '/shop' : '/restaurant');
+
 app.get('/api/auth/instagram/callback', async (req, res) => {
   if (!instagramLib.isInstagramConfigured()) {
     return res.status(503).send('Instagram not configured');
@@ -2125,7 +2227,7 @@ app.get('/api/auth/instagram/callback', async (req, res) => {
     const { token: longLived } = await instagramLib.exchangeForLongLivedToken(shortLived);
     const igAccount = await instagramLib.findInstagramBusinessAccount(longLived);
     if (!igAccount) {
-      return res.redirect('/restaurant?ig=no_business_account');
+      return res.redirect(`${igHome(brandId)}?ig=no_business_account`);
     }
     // Brand ids are public ("name-city"): a restaurant already connected from another device keeps its
     // connection unless the same Instagram account connects again. Otherwise anyone could take over a
@@ -2137,7 +2239,7 @@ app.get('/api/auth/instagram/callback', async (req, res) => {
       existing.instagramBusinessAccountId !== igAccount.igBusinessAccountId &&
       !(existing.ownerKeyHash && safeEqual(existing.ownerKeyHash, ownerKeyHash))
     ) {
-      return res.redirect('/restaurant?ig=taken');
+      return res.redirect(`${igHome(brandId)}?ig=taken`);
     }
     // Publishing needs proof that this browser connected the account: a
     // random key in an httpOnly cookie, stored server-side only as a hash.
@@ -2155,10 +2257,10 @@ app.get('/api/auth/instagram/callback', async (req, res) => {
       path: '/api/instagram',
       maxAge: 60 * 24 * 60 * 60 * 1000,
     });
-    res.redirect('/restaurant?ig=connected');
+    res.redirect(`${igHome(brandId)}?ig=connected`);
   } catch (err: any) {
     console.error('[instagram] callback failed:', err?.message || err);
-    res.redirect('/restaurant?ig=error');
+    res.redirect(`${igHome(brandId)}?ig=error`);
   }
 });
 
@@ -2275,7 +2377,7 @@ function pageHtml(html: string, req: express.Request): string {
 // Each listed page is served with its own <title>, description and canonical (pageHtml above). No lastmod:
 // the pages don't carry a real change date. /pricing is left out while subscriptions are switched off.
 app.get('/sitemap.xml', (_req, res) => {
-  const slugs = ['', 'restaurant', ...CITIES.map((c) => c.slug)];
+  const slugs = ['', 'restaurant', 'shop', ...CITIES.map((c) => c.slug)];
   const urls = slugs
     .map((s) => `<url><loc>${SITE_ORIGIN}/${s}</loc><changefreq>weekly</changefreq><priority>${s === '' ? '1.0' : '0.8'}</priority></url>`)
     .join('');

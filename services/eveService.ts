@@ -213,6 +213,8 @@ export async function synthesize(
 export interface ContentPackRequest {
   /** Skip the server cache ("Regenerate tonight's look"). */
   fresh?: boolean;
+  /** 'shop': a shop's product of the day (the Shops studio); the other fields keep their names. */
+  kind?: 'restaurant' | 'shop';
   dishName: string;
   dishDescription: string;
   restaurantName: string;
@@ -355,6 +357,8 @@ export async function suggestSpecial(input: {
   signatureDishes: string;
   /** Skip the server cache (the "pick a different dish" button). */
   fresh?: boolean;
+  /** 'shop': suggest a product of the day instead of a dish. */
+  kind?: 'restaurant' | 'shop';
 }, opts: { background?: boolean; signal?: AbortSignal } = {}): Promise<SuggestSpecialResponse> {
   return call('/api/suggest-special', input, { timeoutMs: 75_000, retries: 0, ai: opts.background ? 'background' : true, signal: opts.signal });
 }

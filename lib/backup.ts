@@ -6,5 +6,5 @@ import { createKeyBackup } from '../ui-kit/utils/backup';
  */
 export const backup = createKeyBackup({
   app: 'eve',
-  keys: [{ key: 'eve.recentEvenings.v1', itemId: (e: { id?: string }) => e?.id }, 'eve.restaurantBrand'],
+  keys: [{ key: 'eve.recentEvenings.v1', itemId: (e: { id?: string }) => e?.id }, 'eve.restaurantBrand', 'eve.shopBrand'],
 });

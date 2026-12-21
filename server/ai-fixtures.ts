@@ -37,6 +37,17 @@ registerAiFixture(({ prompt }) => {
       recommendedRestaurants: [{ name: 'Test Restaurant', city: 'Test City', dish: 'Test Dish', why: 'Test answer (free AI test mode).' }],
     };
   }
+  if (prompt.includes('You are a retail merchandising agent')) {
+    return {
+      mode: 'from_trending',
+      dishName: 'Test Product',
+      dishDescription: 'Test answer (free AI test mode).',
+      rationale: 'Test answer (free AI test mode).',
+      alternatives: [{ dishName: 'Test Product Two', rationale: 'Test answer (free AI test mode).' }],
+      recommendedRestaurants: [],
+    };
+  }
+  if (prompt.includes('"knownFor": "comma-separated')) return { category: 'Test goods', knownFor: 'Test Product, Test Product Two' };
   if (prompt.includes('"signatureDishes": "comma-separated')) return { cuisine: 'fusion', signatureDishes: 'Test Dish, Test Dish Two, Test Dish Three' };
   if (prompt.includes('What city, neighborhood, or area is at coordinates')) return 'Test City, TX';
   return undefined;

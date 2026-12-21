@@ -14,6 +14,7 @@ import {
   cleanReel,
   cleanStoryStrict,
   contentSharedContext,
+  businessKind,
   copyChannelPrompt,
   DEVICE_COPY_CHANNEL_IDS,
   COPY_CHANNEL_JSON_SCHEMA,
@@ -138,11 +139,13 @@ export function localParseIntent(
  * anything missing. Null when nothing passed.
  */
 export async function localPackText(input: ContentPackInput): Promise<LocalPackText | null> {
+  const kind = businessKind(input.kind);
   const ctx = contentSharedContext({
+    kind,
     dishName: clip(input.dishName, 120),
     dishDescription: clip(input.dishDescription, 400),
     restaurantName: clip(input.restaurantName, 120),
-    cuisine: clip(input.cuisine, 40) || 'fusion',
+    cuisine: clip(input.cuisine, 40) || (kind === 'shop' ? '' : 'fusion'),
     voice: clip(input.voice, 300),
     city: clip(input.city, 120),
     signatureDishes: clip(input.signatureDishes, 400),
@@ -151,10 +154,10 @@ export async function localPackText(input: ContentPackInput): Promise<LocalPackT
   const [channels, reel] = await Promise.all([
     Promise.all(
       DEVICE_COPY_CHANNEL_IDS.map((c) =>
-        localJson({ ...opts, prompt: copyChannelPrompt(ctx, c), schema: COPY_CHANNEL_JSON_SCHEMA[c], validate: (v) => cleanCopyChannel(c, v) })
+        localJson({ ...opts, prompt: copyChannelPrompt(ctx, c, kind), schema: COPY_CHANNEL_JSON_SCHEMA[c], validate: (v) => cleanCopyChannel(c, v) })
       )
     ),
-    localJson({ ...opts, temperature: 0.85, prompt: reelPrompt(ctx), schema: REEL_JSON_SCHEMA, validate: cleanReel }),
+    localJson({ ...opts, temperature: 0.85, prompt: reelPrompt(ctx, kind), schema: REEL_JSON_SCHEMA, validate: cleanReel }),
   ]);
   const out: LocalPackText = {};
   if (channels.every((x) => x != null)) out.copy = Object.fromEntries(DEVICE_COPY_CHANNEL_IDS.map((c, i) => [c, channels[i]])) as unknown as DeviceCopyData;
