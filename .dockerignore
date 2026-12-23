@@ -20,6 +20,8 @@ service-account*.json
 dist-ssr
 coverage
 screenshots
+# ...but the PWA install screenshots the manifest lists are served from public/
+!public/screenshots
 shots
 tests
 test
