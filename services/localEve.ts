@@ -1,6 +1,7 @@
 // On-device versions of Eve's small writing features (free, no Sparks). Each one sends the
 // server's exact prompt (lib/evePrompts.ts) to the device's own model and runs the same
 // checks the server applies (plus a stricter shape check); null means "use the server".
+import { clampBudget, currencyIn } from '../lib/currency';
 import { localJson, localPrompt } from '../ui-kit';
 import type { LocalPromptOptions } from '../ui-kit';
 import { DIETARY_PREFERENCES, VIBES } from '../constants';
@@ -116,7 +117,7 @@ export async function localNarration(input: { title: string; stops: StopLike[]; 
 
 export function localParseIntent(
   transcript: string,
-  cf: { location?: string; vibe?: string; party?: number; dietary?: string[]; budgetPerPerson?: number; cuisinePref?: string; freeText?: string }
+  cf: { location?: string; vibe?: string; party?: number; dietary?: string[]; budgetPerPerson?: number; currency?: string; cuisinePref?: string; freeText?: string }
 ): Promise<ParsedIntentOut | null> {
   const t = clip(transcript, 1000);
   if (!t) return Promise.resolve(null);
@@ -125,7 +126,8 @@ export function localParseIntent(
     vibe: typeof cf.vibe === 'string' && VIBE_IDS.has(cf.vibe) ? cf.vibe : '',
     party: cf.party === undefined ? '' : intIn(cf.party, 2, 1, 20),
     dietary: Array.isArray(cf.dietary) ? cf.dietary.filter((d) => DIETARY_IDS.has(d)).slice(0, 8) : [],
-    budgetPerPerson: cf.budgetPerPerson === undefined ? '' : intIn(cf.budgetPerPerson, 80, 5, 2000),
+    budgetPerPerson: cf.budgetPerPerson === undefined ? '' : clampBudget(cf.budgetPerPerson, currencyIn(cf.currency)),
+    currency: currencyIn(cf.currency),
     cuisinePref: clip(cf.cuisinePref, 60),
     freeText: clip(cf.freeText, 500),
   };

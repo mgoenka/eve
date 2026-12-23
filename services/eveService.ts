@@ -44,6 +44,8 @@ export interface EveError extends Error {
   code?: string;
   status?: number;
   retryable?: boolean;
+  /** Seconds the server asked to wait (Eve busy: 503 ai_busy + retryAfter). */
+  retryAfter?: number;
 }
 
 // Messages for the AI-credits answers (Android app only; the website never gets them).
@@ -102,7 +104,7 @@ async function call<T>(
     // A user-cancelled call (Cancel / leaving the page) is not retried as the same action.
     if (opts.ai) actionIds.finish(key, requestId, opts.signal?.aborted ? 'aborted' : 'failed');
     if (e instanceof FetchError) {
-      const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { code?: string; error?: unknown; message?: unknown; imageLimit?: unknown };
+      const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { code?: string; error?: unknown; message?: unknown; imageLimit?: unknown; retryAfter?: unknown };
       publishLimit(b.imageLimit);
       const creditCode = typeof b.error === 'string' && CREDIT_MESSAGES[b.error] ? b.error : undefined;
       if (creditCode) {
@@ -124,9 +126,11 @@ async function call<T>(
               ? 'Eve took too long to answer. Please try again.'
               : e.message;
       const err = new Error(message) as EveError;
-      err.code = aiBusy ? 'ai_busy' : b.code;
+      // Offline / no answer in time: a code of its own, so a picture card can say so instead of a generic line.
+      err.code = aiBusy ? 'ai_busy' : (b.code ?? (e.kind === 'network' || e.kind === 'timeout' ? e.kind : undefined));
       err.status = e.status;
       err.retryable = e.retryable;
+      if (aiBusy && typeof b.retryAfter === 'number' && Number.isFinite(b.retryAfter)) err.retryAfter = b.retryAfter;
       throw err;
     }
     throw e;
@@ -146,7 +150,9 @@ export interface PlanSkeletonRequest {
   vibe: Vibe;
   party: number;
   dietary: DietaryPreference[];
+  /** The per-person budget, in `currency` (the name is from when it was always dollars). */
   budgetPerPersonUSD: number;
+  currency?: string;
   freeText: string;
   cuisinePref?: string;
   whenISO?: string;
@@ -332,6 +338,8 @@ export async function eveRefine(input: {
   dietary: string[];
   party: number;
   budgetUSD: number;
+  /** The budget's currency code (dollars when absent). */
+  currency?: string;
   /** A tweak chip: keep the evening's stops, order, area and vibe; swap or adjust only what the change needs. */
   adjust?: boolean;
   /** A timing tweak (Earlier): Stop 1's new arrival ("HH:MM"); other tweaks keep the previous Stop 1 time. */
@@ -385,6 +393,7 @@ export async function eveParseIntent(
     party?: number;
     dietary?: string[];
     budgetPerPerson?: number;
+    currency?: string;
     cuisinePref?: string;
     freeText?: string;
   }

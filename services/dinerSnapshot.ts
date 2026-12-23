@@ -2,6 +2,7 @@
 // discards the tab, Android kills the app, or a deploy reloads the page. Text only: pictures live in
 // stopPictures (by key) and narration audio is not kept.
 import type { DietaryPreference, EveStory, Vibe } from '@/types';
+import type { CurrencyCode } from '@/lib/currency';
 import { DIETARY_PREFERENCES, VIBES } from '@/constants';
 import { isObj, readSnapshot } from './persist';
 import { sanitizeEvening, sanitizeStops, type SavedStop } from './savedEvenings';
@@ -15,6 +16,7 @@ export interface DinerForm {
   party: number;
   dietary: DietaryPreference[];
   budgetPerPerson: number;
+  currency: CurrencyCode;
   cuisinePref: string;
   whenISO: string;
   startTime: string;
@@ -69,6 +71,7 @@ function sanitizeForm(raw: unknown): DinerForm | null {
     party: base.party,
     dietary: base.dietary as DietaryPreference[],
     budgetPerPerson: base.budgetPerPerson,
+    currency: base.currency,
     cuisinePref: str(raw.cuisinePref, 80),
     whenISO: base.whenISO,
     startTime: base.startTime,
@@ -91,7 +94,10 @@ export function sanitizePlanLink(raw: unknown): Partial<DinerForm> | null {
   if (VIBE_IDS.has(raw.vibe as string)) out.vibe = base.vibe;
   if (raw.party !== undefined) out.party = Math.round(base.party);
   if (Array.isArray(raw.dietary)) out.dietary = base.dietary.filter((d) => DIETARY_IDS.has(d)) as DietaryPreference[];
-  if (raw.budgetPerPerson !== undefined) out.budgetPerPerson = Math.round(base.budgetPerPerson);
+  if (raw.budgetPerPerson !== undefined) {
+    out.budgetPerPerson = Math.round(base.budgetPerPerson);
+    out.currency = base.currency; // a link's budget keeps its own money (dollars for older links)
+  }
   if (typeof raw.cuisinePref === 'string') out.cuisinePref = str(raw.cuisinePref, 80);
   if (base.whenISO) out.whenISO = base.whenISO;
   if (typeof raw.startTime === 'string' && /^\d{1,2}:\d{2}$/.test(raw.startTime)) out.startTime = base.startTime;

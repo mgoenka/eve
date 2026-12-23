@@ -3,6 +3,7 @@
 // so a budget or cuisine she heard is in the plan (it used to be set on the form and left out of the plan).
 import type { DietaryPreference, Vibe } from '../types';
 import { DIETARY_PREFERENCES, VIBES } from '../constants';
+import { clampBudget, type CurrencyCode } from './currency';
 
 export interface IntentForm {
   city: string;
@@ -27,8 +28,11 @@ export interface HeardIntent {
 const VIBE_IDS = new Set<string>(VIBES.map((v) => v.id));
 const DIETARY_IDS = new Set<string>(DIETARY_PREFERENCES.map((d) => d.id));
 
-/** The form with what was heard: party 1–20, budget $20–2,000 a person (the form's own limits), known diets added. */
-export function applyIntent(form: IntentForm, heard: HeardIntent | null | undefined): IntentForm {
+/**
+ * The form with what was heard: party 1–20, budget within the form's range for its currency ($20–2,000 a person,
+ * ₹300–1,70,000…), known diets added.
+ */
+export function applyIntent(form: IntentForm, heard: HeardIntent | null | undefined, currency: CurrencyCode = 'USD'): IntentForm {
   const h = heard || {};
   const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const location = text(h.location, 120);
@@ -37,7 +41,7 @@ export function applyIntent(form: IntentForm, heard: HeardIntent | null | undefi
   const party = typeof h.party === 'number' && Number.isFinite(h.party) && h.party > 0 ? Math.min(20, Math.max(1, Math.round(h.party))) : form.party;
   const budget =
     typeof h.budgetPerPerson === 'number' && Number.isFinite(h.budgetPerPerson) && h.budgetPerPerson > 0
-      ? Math.min(2000, Math.max(20, Math.round(h.budgetPerPerson)))
+      ? clampBudget(h.budgetPerPerson, currency)
       : form.budgetPerPerson;
   const heardDiets = Array.isArray(h.dietary) ? h.dietary.filter((d): d is DietaryPreference => typeof d === 'string' && DIETARY_IDS.has(d)) : [];
   return {

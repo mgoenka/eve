@@ -47,6 +47,7 @@ import { capAtSentence } from './server/text.ts';
 import fs from 'fs';
 import { withPreview, isAssetMiss, queryString, escapeHtml, assetLinks, precompressedAssets } from './server/seo/index.ts';
 import { CITIES, findCity } from './data/cities';
+import { clampBudget, currencyIn, formatMoney } from './lib/currency';
 import { SPECIAL_CAPTION_MAX, SPECIAL_NAME_MAX, brandIdFor, cleanSpecialText, saveSpecial, specialsPromptBlock } from './server/specials.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -759,7 +760,8 @@ app.use('/api/', (req: express.Request, res: express.Response, next: express.Nex
   if (!isAllowedEveOrigin(req)) return res.status(403).json({ error: 'Forbidden' });
   if (!checkAiRateLimit(req)) {
     res.set('Retry-After', '60');
-    return res.status(429).json({ error: 'Too many requests' });
+    // A sentence, not a bare code: the planner shows it as is (with Try again).
+    return res.status(429).json({ error: 'Too many requests from this network. Please wait a minute and try again.' });
   }
   next();
 });
@@ -941,13 +943,15 @@ app.post('/api/eve-refine', metered('refine', estRefine, async (req, res) => {
   const city: string = str(req.body?.city, 120);
   const dietary = dietaryIn(req.body?.dietary);
   const party: number = intIn(req.body?.party, 2, 1, 20);
-  const budgetUSD = intIn(req.body?.budgetUSD, 200, 10, 20000);
+  // The evening's total budget, in the visitor's own money (currency from the form; dollars for older apps).
+  const currency = currencyIn(req.body?.currency);
+  const budgetUSD = intIn(req.body?.budgetUSD, clampBudget(undefined, currency) * party, clampBudget(0, currency), clampBudget(Infinity, currency) * 20);
 
   if (!userMessage) return jsonError(res, 400, 'message required');
 
   // Tweak chips (Cheaper, Earlier, ...) adjust the plan in place; a typed or spoken message may reshape it.
   const adjust = req.body?.adjust === true && previousPlan.stops.length > 0;
-  const prompt = refinePrompt({ userMessage, previousStops: previousPlan.stops, vibe, city, party, dietary, budgetUSD, adjust });
+  const prompt = refinePrompt({ userMessage, previousStops: previousPlan.stops, vibe, city, party, dietary, budgetUSD, currency, adjust });
 
   try {
     let response: any;
@@ -985,7 +989,8 @@ app.post('/api/eve-parse-intent', metered('parse-intent', estParseIntent, async 
     vibe: VIBE_IDS.has(cf.vibe) ? cf.vibe : '',
     party: cf.party === undefined ? '' : intIn(cf.party, 2, 1, 20),
     dietary: dietaryIn(cf.dietary),
-    budgetPerPerson: cf.budgetPerPerson === undefined ? '' : intIn(cf.budgetPerPerson, 80, 5, 2000),
+    budgetPerPerson: cf.budgetPerPerson === undefined ? '' : clampBudget(cf.budgetPerPerson, currencyIn(cf.currency)),
+    currency: currencyIn(cf.currency),
     cuisinePref: str(cf.cuisinePref, 60),
     freeText: str(cf.freeText, 500),
   };
@@ -1138,12 +1143,15 @@ function skeletonInput(b: any) {
   const durationHoursRaw = Number(b.durationHours);
   const serverToday = new Date().toISOString().slice(0, 10);
   const todayRaw = str(b.todayISO, 10);
+  // The budget is in the visitor's own money (currency code from the form; older apps send dollars only).
+  const currency = currencyIn(b.currency);
   const i = {
     city: str(b.city, 120),
     vibe: vibeIn(b.vibe),
     party: intIn(b.party, 2, 1, 20),
     dietary: dietaryIn(b.dietary),
-    budgetPerPersonUSD: intIn(b.budgetPerPersonUSD ?? b.budgetUSD, 80, 5, 2000),
+    currency,
+    budgetPerPersonUSD: clampBudget(b.budgetPerPersonUSD ?? b.budgetUSD, currency),
     freeText: str(b.freeText, 500),
     cuisinePref: str(b.cuisinePref, 60),
     whenISO: str(b.whenISO, 10),
@@ -1154,7 +1162,7 @@ function skeletonInput(b: any) {
     // The visitor's calendar date (a day either side of the server's, for time zones), for "tonight".
     todayISO: /^\d{4}-\d{2}-\d{2}$/.test(todayRaw) && Math.abs(Date.parse(todayRaw) - Date.parse(serverToday)) <= 86400000 ? todayRaw : serverToday,
   };
-  return { ...i, key: cacheKey(i.city, i.vibe, i.party, [...i.dietary].sort(), i.budgetPerPersonUSD, i.freeText, i.cuisinePref, i.whenISO, i.startTime, i.durationHours, i.todayISO) };
+  return { ...i, key: cacheKey(i.city, i.vibe, i.party, [...i.dietary].sort(), i.budgetPerPersonUSD, i.currency, i.freeText, i.cuisinePref, i.whenISO, i.startTime, i.durationHours, i.todayISO) };
 }
 
 /** Eve-posted specials a plan picked (restaurant analytics: "picked for Eve evenings"). Real plans only. */
@@ -1172,7 +1180,7 @@ app.post('/api/plan-experience/skeleton', metered('plan', estSkeleton, async (re
   if (!ai) return jsonError(res, 503, 'GEMINI_API_KEY not configured');
 
   const input = skeletonInput(req.body);
-  const { city, vibe, party, dietary, budgetPerPersonUSD, freeText, cuisinePref, whenISO, startTime, durationHours, todayISO } = input;
+  const { city, vibe, party, dietary, budgetPerPersonUSD, currency, freeText, cuisinePref, whenISO, startTime, durationHours, todayISO } = input;
   const totalBudget = budgetPerPersonUSD * party;
   if (!city) return jsonError(res, 400, 'city required');
 
@@ -1230,7 +1238,7 @@ City / area: ${city}
 Vibe: ${vibeMeta.label} — ${vibeMeta.hint}
 Party size: ${party}
 Dietary preferences: ${dietaryStr}
-Budget: ~$${budgetPerPersonUSD} per person (~$${totalBudget} total for ${party})
+Budget: ~${formatMoney(budgetPerPersonUSD, currency)} per person (~${formatMoney(totalBudget, currency)} total for ${party})
 User's freeform wish: "${freeText}"
 ${cuisineLine}
 ${whenLine}
@@ -2360,6 +2368,18 @@ function pageHtml(html: string, req: express.Request): string {
       withPreview(html, {
         title: 'Eve for Restaurants — Daily AI Content Packs',
         description: 'Tell Eve your restaurant and city. She writes tonight’s special, Instagram post, reel, menu card, email and SMS in your voice, and puts it in front of diners planning their evening.',
+        url,
+      }),
+      url,
+    );
+  }
+  if (slug === 'shop') {
+    // The Shops studio is in the sitemap: its own title and canonical, not a copy of the home page's.
+    const url = `${SITE_ORIGIN}/shop`;
+    return withCanonical(
+      withPreview(html, {
+        title: 'Eve for Shops — Daily AI Content Packs',
+        description: 'Sarees, clothes, crafts or anything you sell. Tell Eve your shop and city: she writes today’s product post, reel, price card, email and SMS in your voice.',
         url,
       }),
       url,

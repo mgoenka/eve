@@ -150,6 +150,15 @@ export function StopCard({ stop, index, city, whenISO, startTime, party, prevNam
                   The plan is all here. Try repainting a little later.
                 </span>
               </>
+            ) : stop.errorCode === 'ai_busy' || stop.errorCode === 'network' || stop.errorCode === 'timeout' ? (
+              <>
+                <span className="font-serif italic text-eve-rose/95 text-base leading-snug">
+                  {stop.errorCode === 'ai_busy' ? '"Lots of people are asking me right now."' : '"I couldn\u2019t reach my studio."'}
+                </span>
+                <span className="text-xs text-eve-cream/80 italic font-serif">
+                  {stop.errorCode === 'ai_busy' ? 'The plan is all here. Tap Repaint in a few seconds.' : 'Check your connection, then tap Repaint.'}
+                </span>
+              </>
             ) : (
               <>
                 <span className="font-serif italic text-eve-rose/95 text-base leading-snug">

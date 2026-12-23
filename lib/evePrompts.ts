@@ -319,6 +319,8 @@ export interface IntentForm {
   party: number | string;
   dietary: string[];
   budgetPerPerson: number | string;
+  /** The form's budget currency code (INR, USD, ...); budgets heard are read in it. */
+  currency?: string;
   cuisinePref: string;
   freeText: string;
 }
@@ -333,7 +335,7 @@ Their current form state (what you already know):
 - vibe: ${currentForm.vibe || '(not set — could be date_night, celebrating, casual, family, friends, solo)'}
 - party: ${currentForm.party || '(not set)'}
 - dietary: ${currentForm.dietary && currentForm.dietary.length ? currentForm.dietary.join(', ') : '(none specified)'}
-- budgetPerPerson: ${currentForm.budgetPerPerson || '(not set)'}
+- budgetPerPerson: ${currentForm.budgetPerPerson || '(not set)'} (a number in ${currentForm.currency || 'USD'}; give any budget they mention per person in ${currentForm.currency || 'USD'})
 - cuisinePref: ${currentForm.cuisinePref || '(not set)'}
 - freeText: ${currentForm.freeText || '(not set)'}
 
@@ -421,7 +423,8 @@ export function cleanParsedIntent(v: unknown): ParsedIntentOut | null {
       vibe: VIBE_ID_SET.has(vibe) ? vibe : null,
       party: optNum(e.party, 1, 50, true),
       dietary: strList(e.dietary, 8, 40).map((d) => d.toLowerCase()),
-      budgetPerPerson: optNum(e.budgetPerPerson, 1, 5000),
+      // Any currency (₹1,50,000 is a real budget): the form clamps it to its own range.
+      budgetPerPerson: optNum(e.budgetPerPerson, 1, 200000),
       cuisinePref: optStr(e.cuisinePref, 80),
       freeText: optStr(e.freeText, 500),
     },

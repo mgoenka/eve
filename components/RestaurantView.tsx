@@ -788,7 +788,7 @@ export function RestaurantView({ onSwitchToDiner, kind = 'restaurant' }: Props) 
             )}
 
             {error && (
-              <div className="mt-4 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-200 text-sm">
+              <div role="alert" className="mt-4 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-200 text-sm">
                 {error}
               </div>
             )}
@@ -843,6 +843,16 @@ export function RestaurantView({ onSwitchToDiner, kind = 'restaurant' }: Props) 
                 </button>
               )}
             </div>
+
+            {/* A kit whose pictures didn't all come back (Eve busy, a slow network): say so, never a silent gap. */}
+            {pack && !generating && (() => {
+              const missing = (pack.instagramPost.imageData ? 0 : 1) + pack.reel.scenes.filter((sc) => !sc.imageData).length;
+              return missing > 0 ? (
+                <p role="status" className="mt-3 text-xs text-eve-cream/75 italic font-serif">
+                  {missing === 1 ? '1 picture' : `${missing} pictures`} didn’t come through this time. The words are all here; tap {W.regenerate} in a minute for the full kit.
+                </p>
+              ) : null;
+            })()}
 
             {/* Real numbers from Eve's dining index (last 7 days). */}
             {evePulse && (

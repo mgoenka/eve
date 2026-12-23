@@ -19,6 +19,7 @@ const APP_RULES: RuleSection[] = [
     items: [
       'Pick a place (or tap the pin to use your location), a vibe, date, start time and how long the evening should run. Longer evenings get more stops.',
       'Set party size, budget per person, dietary needs and a cuisine if you have one, or just tell Eve what you want in your own words.',
+      'The budget is in your own money: Eve starts with your device’s currency (₹ in India, $ in the US); tap the sign next to the budget to pick another. A shared or saved evening keeps the money it was planned in.',
       'Tap Plan my evening. Surprise me keeps what you filled in and lets Eve pick the rest. The sample chips fill the form for you.',
       'Hide the details if you would rather just talk to Eve.',
     ],
@@ -63,9 +64,9 @@ const APP_RULES: RuleSection[] = [
     icon: '🎨',
     items: [
       'Eve paints up to 40 pictures an hour for each visitor, and shows how many are left under Plan my evening. Cards she has already painted don’t count again.',
-      'If a picture fails or the hour’s paintings run out, the plan still works. Tap Repaint on a card to try again.',
+      'If a picture fails or the hour’s paintings run out, the plan still works: the card says why (busy, no connection, or the hour’s paintings used up). Tap Repaint on a card to try again. A content pack whose pictures didn’t all come through says how many are missing.',
       ...(isNativeApp() ? ['Out of Sparks, a card shows Get Sparks to see pictures instead of its picture; the plan itself stays.'] : []),
-      'If Eve can’t finish a plan, you get a clear message and a Try again button (the circular arrow). Trying again within a few minutes is the same request: if Eve had in fact finished it, you get that plan, counted once.',
+      'If Eve can’t finish a plan, you get a clear message and a Try again button (the circular arrow). Trying again within a few minutes is the same request: if Eve had in fact finished it, you get that plan, counted once. When lots of people are planning at once, Eve says so and tries once more on her own a few seconds later.',
     ],
   },
   // Android app only (empty on the website): prepaid AI credits for every AI feature.

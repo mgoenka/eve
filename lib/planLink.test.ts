@@ -15,7 +15,14 @@ test('wrong-typed link fields are dropped or clamped, never passed through', () 
   assert.equal(out.party, 2);
   assert.equal(out.durationHours, 8);
   assert.equal(out.startTime, undefined);
-  assert.equal(out.budgetPerPerson, 5);
+  // The form's own floor ($20), dollars for a link without a currency.
+  assert.equal(out.budgetPerPerson, 20);
+  assert.equal(out.currency, 'USD');
+});
+
+test('a link budget keeps its own money; an unknown currency is dollars', () => {
+  assert.deepEqual(sanitizePlanLink({ budgetPerPerson: 2500, currency: 'INR' }), { budgetPerPerson: 2500, currency: 'INR' });
+  assert.deepEqual(sanitizePlanLink({ budgetPerPerson: 2500, currency: 'XYZ' }), { budgetPerPerson: 2000, currency: 'USD' });
 });
 
 test('unknown dietary ids are removed and non-objects are refused', () => {

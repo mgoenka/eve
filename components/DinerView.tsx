@@ -58,6 +58,7 @@ import type { DinerSnapshot } from '../services/dinerSnapshot';
 import { getPicture, pictureKey, putPicture } from '../services/stopPictures';
 import { isEcho } from '../lib/evePrompts';
 import { applyIntent } from '../lib/intentForm';
+import { CURRENCIES, CURRENCY_CODES, deviceCurrency, formatMoney, type CurrencyCode } from '../lib/currency';
 import { eveningIcs } from '../lib/ics';
 import { eveningAhead, eveningNow, minutesText, upcomingFirst } from '../lib/tonight';
 import { DEFAULT_START, LATE_MINUTES, MIN_STOPS, earlierStart, formDay, formStart, hhmm, removeStop, replaceOne, replaceStopMessage, retimeEvening, runLate, startMinutes, swapStops } from '../lib/planEdit';
@@ -189,6 +190,7 @@ function buildShareURL(state: any, evening?: { title: string; stops: ExperienceS
       party: state.party,
       dietary: state.dietary,
       budgetPerPerson: state.budgetPerPerson,
+      currency: state.currency,
       whenISO: state.whenISO,
       startTime: state.startTime,
       durationHours: state.durationHours,
@@ -297,7 +299,15 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   const [vibe, setVibe] = useState<Vibe>(initial?.vibe || 'date_night');
   const [party, setParty] = useState<number>(initial?.party || 2);
   const [dietary, setDietary] = useState<DietaryPreference[]>(initial?.dietary || ['vegetarian']);
-  const [budgetPerPerson, setBudgetPerPerson] = useState<number>(initial?.budgetPerPerson || 100);
+  // The budget is in the visitor's own money: the device's currency to start, a link's or saved form's own after.
+  const [currency, setCurrency] = useState<CurrencyCode>(() => initial?.currency ?? deviceCurrency());
+  const [budgetPerPerson, setBudgetPerPerson] = useState<number>(() => initial?.budgetPerPerson || CURRENCIES[initial?.currency ?? deviceCurrency()].start);
+  // Another currency starts from its own usual budget (₹100 is not $100).
+  const changeCurrency = (c: CurrencyCode) => {
+    if (c === currency) return;
+    setCurrency(c);
+    setBudgetPerPerson(CURRENCIES[c].start);
+  };
   const [cuisinePref, setCuisinePref] = useState(initial?.cuisinePref || '');
   // A plan on screen keeps its own date (a reload after midnight is still that evening, and a reopened evening isn't
   // re-dated to today); only the form, for a new plan, moves a past date up to today (see reset).
@@ -556,6 +566,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
     setVibe(s.vibe);
     setParty(s.party);
     setDietary(s.dietary);
+    // The samples are US evenings, budgeted in dollars.
+    setCurrency('USD');
     setBudgetPerPerson(Math.round(s.budgetUSD / s.party));
     setFreeText(s.freeText);
   };
@@ -982,6 +994,13 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   );
 
   const lastPlanKeyRef = useRef('');
+  // Eve busy (lots of people planning at once): one quiet retry after the wait the server names, so a busy
+  // moment doesn't need a second tap. A tap, a new plan or leaving cancels it; a second busy answer stays put.
+  const busyRetryRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; auto: boolean }>({ timer: null, auto: false });
+  const buildPlanRef = useRef<((o?: Record<string, unknown>) => Promise<void>) | null>(null);
+  useEffect(() => () => {
+    if (busyRetryRef.current.timer) clearTimeout(busyRetryRef.current.timer);
+  }, []);
   const buildPlan = useCallback(
     async (
       overrides: Partial<{
@@ -991,6 +1010,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         party: number;
         dietary: DietaryPreference[];
         budgetPerPerson: number;
+        currency: CurrencyCode;
         cuisinePref: string;
       }> = {}
     ) => {
@@ -1006,6 +1026,10 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         setError('Tell Eve where you are.');
         return;
       }
+      const autoRetry = busyRetryRef.current.auto;
+      busyRetryRef.current.auto = false;
+      if (busyRetryRef.current.timer) clearTimeout(busyRetryRef.current.timer);
+      busyRetryRef.current.timer = null;
       cancelRef.current = false;
       eveningIdRef.current = '';
       // A new plan is this visitor's own: no "A friend planned this", and the address no longer carries the
@@ -1134,6 +1158,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         party: useParty,
         dietary: useDietary,
         budgetPerPersonUSD: useBudget,
+        currency: overrides.currency ?? currency,
         freeText: useFreeText || 'Eve, surprise me.',
         cuisinePref: useCuisine,
         whenISO: useWhen,
@@ -1151,7 +1176,18 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         // (same Sparks request id, so a plan the server finished anyway isn't made and charged twice).
         lastPlanKeyRef.current = requestKey;
       } catch (err: any) {
-        setError(err?.message || 'Eve could not plan your evening.');
+        if (err?.code === 'ai_busy' && !autoRetry && !cancelRef.current) {
+          const wait = Math.min(20, Math.max(3, Math.round(Number(err.retryAfter) || 5)));
+          setError(`Lots of people are planning evenings right now. Eve will try again in ${wait} ${wait === 1 ? 'second' : 'seconds'}.`);
+          busyRetryRef.current.timer = setTimeout(() => {
+            busyRetryRef.current.timer = null;
+            if (phaseRef.current !== 'input') return;
+            busyRetryRef.current.auto = true;
+            void buildPlanRef.current?.(overrides);
+          }, wait * 1000);
+        } else {
+          setError(err?.message || 'Eve could not plan your evening.');
+        }
         phaseRef.current = 'input';
         setPhase('input');
         return;
@@ -1204,8 +1240,9 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
 
       await loadNarrationAndOutro(skeleton.title, initialStops, useCity, useVibe);
     },
-    [city, vibe, party, dietary, budgetPerPerson, freeText, cuisinePref, whenISO, startTime, durationHours, speakAsEve, paintFirstStop, loadNarrationAndOutro]
+    [city, vibe, party, dietary, budgetPerPerson, currency, freeText, cuisinePref, whenISO, startTime, durationHours, speakAsEve, paintFirstStop, loadNarrationAndOutro]
   );
+  buildPlanRef.current = buildPlan as (o?: Record<string, unknown>) => Promise<void>;
 
 
   // Reopen a saved or shared evening without planning it again.
@@ -1217,6 +1254,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       setVibe(e.vibe);
       setParty(e.party);
       if (e.dietary.length) setDietary(e.dietary);
+      setCurrency(e.currency);
       setBudgetPerPerson(e.budgetPerPerson);
       setWhenISO(isDayISO(e.whenISO) ? e.whenISO : todayISO());
       setStartTime(e.startTime);
@@ -1299,6 +1337,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           party,
           dietary,
           budgetPerPerson,
+          currency,
           whenISO,
           startTime,
           durationHours,
@@ -1345,7 +1384,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   // Keep what is on screen (form + finished evening) so a reload or relaunch lands back here.
   // While a plan is being made only the form is kept: it comes back filled in, not re-sent.
   const snapshot = useMemo<DinerSnapshot | null>(() => {
-    const form = { city, vibe, party, dietary, budgetPerPerson, cuisinePref, whenISO, startTime, durationHours, freeText, formExpanded };
+    const form = { city, vibe, party, dietary, budgetPerPerson, currency, cuisinePref, whenISO, startTime, durationHours, freeText, formExpanded };
     const search = typeof window === 'undefined' ? '' : window.location.search;
     if (phase !== 'ready' || stops.length === 0 || !planTitle) return { search, form, evening: null };
     // A change sent to Eve but not answered yet: keep the message in the box (unsent) instead.
@@ -1376,7 +1415,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         groundedSearchUsed,
       },
     };
-  }, [city, vibe, party, dietary, budgetPerPerson, cuisinePref, whenISO, startTime, durationHours, freeText, formExpanded,
+  }, [city, vibe, party, dietary, budgetPerPerson, currency, cuisinePref, whenISO, startTime, durationHours, freeText, formExpanded,
     phase, stops, planTitle, story, eveIntroText, eveOutroText, chatHistory, chatInput, refining, groundedSources, groundedSearchUsed,
     narrationAudio, narrationText_, narrationKey]);
   useSnapshot(DINER_SNAPSHOT_KEY, DINER_SNAPSHOT_V, snapshot);
@@ -1448,6 +1487,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
           party,
           dietary,
           budgetPerPerson,
+          currency,
           cuisinePref,
           freeText,
         });
@@ -1456,7 +1496,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         // heard used to land on the form but not in the plan, which read the form's state from before).
         const next = applyIntent(
           { city, vibe, party, dietary, budgetPerPerson, cuisinePref, freeText },
-          result.extracted
+          result.extracted,
+          currency
         );
         let nextLocation = next.city;
         const nextVibe: Vibe = next.vibe;
@@ -1558,7 +1599,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         setParsing(false);
       }
     },
-    [city, vibe, party, dietary, budgetPerPerson, cuisinePref, freeText, buildPlan]
+    [city, vibe, party, dietary, budgetPerPerson, currency, cuisinePref, freeText, buildPlan]
   );
 
   // Watch for silence — when no speech result for 2.5s with at least some
@@ -1811,6 +1852,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
         dietary: useDietary,
         party,
         budgetUSD: perPerson * party,
+        currency,
         adjust: !!opts.adjust,
         ...(opts.startTime ? { startTime: opts.startTime } : {}),
       });
@@ -1912,7 +1954,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       setRefining(false);
       refiningRef.current = false;
     }
-  }, [refining, stops, vibe, city, dietary, party, budgetPerPerson, planTitle, speakAsEve, speakAsEveAndWait, paintFirstStop, loadNarrationAndOutro, loadStory, toast]);
+  }, [refining, stops, vibe, city, dietary, party, budgetPerPerson, currency, planTitle, speakAsEve, speakAsEveAndWait, paintFirstStop, loadNarrationAndOutro, loadStory, toast]);
 
   refineEveningRef.current = refineEvening;
 
@@ -2240,6 +2282,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       party,
       dietary,
       budgetPerPerson,
+      currency,
       cuisinePref,
       whenISO,
       // The typed request stays on this device: share links never carry it.
@@ -2260,7 +2303,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
       setShareCopied(true);
       setTimeout(() => setShareCopied(false), 2400);
     }
-  }, [city, vibe, party, dietary, budgetPerPerson, cuisinePref, whenISO, startTime, durationHours, planTitle, stops]);
+  }, [city, vibe, party, dietary, budgetPerPerson, currency, cuisinePref, whenISO, startTime, durationHours, planTitle, stops]);
 
   // "Now" on the evening itself (device clock): updated every minute while a plan is on screen.
   const [clock, setClock] = useState(() => Date.now());
@@ -2819,19 +2862,32 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   Budget per person
                 </label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-eve-cream/50">$</span>
+                  {/* The money sign is the currency picker (the device's own to start): ₹ in India, $ in the US. */}
+                  <select
+                    aria-label="Budget currency"
+                    title="Currency"
+                    value={currency}
+                    onChange={(e) => changeCurrency(e.target.value as CurrencyCode)}
+                    className={`absolute left-1.5 top-1/2 -translate-y-1/2 h-11 ${CURRENCIES[currency].symbol.trim().length > 1 ? 'w-14' : 'w-11'} px-1 appearance-none bg-transparent text-eve-cream/60 hover:text-eve-cream text-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-eve-gold cursor-pointer`}
+                  >
+                    {CURRENCY_CODES.map((c) => (
+                      <option key={c} value={c} className="bg-eve-ink text-eve-cream">
+                        {c === currency ? CURRENCIES[c].symbol.trim() : `${CURRENCIES[c].symbol.trim()} ${c}`}
+                      </option>
+                    ))}
+                  </select>
                   <NumberField
-                    aria-label="Budget per person in dollars"
-                    min={20}
-                    max={2000}
-                    step={10}
+                    aria-label={`Budget per person in ${currency}`}
+                    min={CURRENCIES[currency].min}
+                    max={CURRENCIES[currency].max}
+                    step={CURRENCIES[currency].step}
                     value={budgetPerPerson}
                     onValue={setBudgetPerPerson}
-                    className="w-full pl-8 pr-5 py-3.5 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base"
+                    className={`w-full ${CURRENCIES[currency].symbol.trim().length > 1 ? 'pl-[4.25rem]' : 'pl-12'} pr-5 py-3.5 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base`}
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-eve-cream/60 italic font-serif">
-                  ~${budgetPerPerson * party} for {party}
+                  ~{formatMoney(budgetPerPerson * party, currency)} for {party}
                 </p>
               </div>
             </div>
@@ -3396,7 +3452,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                     return;
                   }
                   if (chip.label === 'Cheaper') {
-                    const half = Math.max(20, Math.round(budgetPerPerson / 2 / 10) * 10);
+                    const { min, step } = CURRENCIES[currency];
+                    const half = Math.max(min, Math.round(budgetPerPerson / 2 / step) * step);
                     setBudgetPerPerson(half);
                     void refineEvening(
                       `Make it cheaper: about half the budget, around $${half} a person ($${half * party} in all). Keep every stop that is already inexpensive; swap each pricier one for a cheaper real venue of the same kind nearby, or a cheaper order at the same place.`,

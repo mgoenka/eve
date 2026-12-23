@@ -3,6 +3,7 @@
 // missing first picture is painted again, so reopening costs no new planning call.
 import type { DietaryPreference, EveStory, ExperienceStop, StopKind, Vibe } from '@/types';
 import { DIETARY_PREFERENCES, STOP_KINDS, VIBES } from '@/constants';
+import { clampBudget, currencyIn, type CurrencyCode } from '@/lib/currency';
 
 const DIETARY_IDS = new Set<string>(DIETARY_PREFERENCES.map((d) => d.id));
 
@@ -17,6 +18,8 @@ export interface SavedEvening {
   party: number;
   dietary: DietaryPreference[];
   budgetPerPerson: number;
+  /** The budget's money (older saves: dollars). */
+  currency: CurrencyCode;
   whenISO: string;
   startTime: string;
   durationHours: number;
@@ -98,7 +101,8 @@ export function sanitizeEvening(raw: any): SavedEvening | null {
     party: num(raw.party, 2, 1, 20),
     // Only Eve's own dietary ids: a shared ?e= link (or an old save) can't put any other text into the prompt.
     dietary: Array.isArray(raw.dietary) ? [...new Set<string>(raw.dietary.filter((d: unknown): d is string => typeof d === 'string' && DIETARY_IDS.has(d)))].slice(0, 8) as DietaryPreference[] : [],
-    budgetPerPerson: num(raw.budgetPerPerson, 100, 5, 2000),
+    currency: currencyIn(raw.currency),
+    budgetPerPerson: clampBudget(raw.budgetPerPerson, currencyIn(raw.currency)),
     whenISO: /^\d{4}-\d{2}-\d{2}$/.test(raw.whenISO) ? raw.whenISO : '',
     startTime: /^\d{1,2}:\d{2}$/.test(raw.startTime) ? raw.startTime : '19:30',
     durationHours: num(raw.durationHours, 4, 1.5, 8),

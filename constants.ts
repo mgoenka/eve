@@ -188,21 +188,21 @@ export const DEMO_SHOPS = [
   },
 ];
 
-/** What a shop might sell (suggestions for the Shops studio's "What you sell" field). */
+/** What a shop might sell (suggestions for the Shops studio's "What you sell" field), A–Z. */
 export const SHOP_CATEGORIES = [
+  'Bakery',
   'Banarasi silk sarees',
-  'Sarees',
-  'Handloom textiles',
   'Clothing',
-  'Menswear',
   'Ethnic wear',
-  'Kidswear',
   'Fabrics',
-  'Jewellery',
   'Footwear',
   'Handicrafts',
+  'Handloom textiles',
   'Home decor',
-  'Bakery',
+  'Jewellery',
+  'Kidswear',
+  'Menswear',
+  'Sarees',
   'Sweets',
 ];
 
