@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/ai-guard. Do not edit here. VERSION 874179b 2026-12-24T00:34:34Z
+// Synced from app-platform/server-kit/ai-guard. Do not edit here. VERSION 1b3425a 2026-12-24T00:37:06Z
 /**
  * ai-guard: keeps an app responsive when Gemini is overloaded or the project quota is used up.
  *

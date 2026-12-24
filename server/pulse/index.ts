@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 874179b 2026-12-24T00:34:34Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 1b3425a 2026-12-24T00:37:06Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
@@ -53,6 +53,12 @@ export const COUNTER_SHARDS = 10;
 export const DEVICES_PER_IP = Number(process.env.PULSE_DEVICES_PER_IP) || 250;
 /** Beacons one address may send per minute: a full room's phones opening the game together (round 11, was 60). */
 export const BEACONS_PER_IP_MINUTE = 600;
+/**
+ * Share of the daily budget one address may use (round 11): with 600 beacons a minute allowed per address, one
+ * flooding address used up the whole day's budget in about half an hour and switched counting off for every site.
+ * A quarter (5000 of 20 000) still counts a 500-phone room on one venue Wi-Fi or carrier NAT.
+ */
+export const IP_DAILY_SHARE = 0.25;
 /** Beacons one instance counts per day (env PULSE_DAILY_BUDGET): each is a Firestore transaction (~4 writes). */
 export const DAILY_BUDGET = Number(process.env.PULSE_DAILY_BUDGET) || 20_000;
 
@@ -470,15 +476,21 @@ export function pulseRouter<R>(express: ExpressLike<R>, opts: PulseRouterOptions
   const perIp = new RateLimiter(opts.perMinute ?? BEACONS_PER_IP_MINUTE, 60_000);
   const global = new RateLimiter(5000, 60_000);
   // Bounds what a forged flood can cost (same guard as the stats service): one address brings at most devicesPerIp
-  // new device ids an hour, and the instance counts at most dailyBudget beacons a day. Dropped beacons still get 204.
+  // new device ids an hour and IP_DAILY_SHARE of the daily budget, and the instance counts at most dailyBudget
+  // beacons a day. Dropped beacons still get 204.
   const devicesPerIp = opts.devicesPerIp ?? DEVICES_PER_IP;
   const dailyBudget = opts.dailyBudget ?? DAILY_BUDGET;
   const ipDevices = new Map<string, { until: number; ids: Set<string> }>();
+  const ipShare = Math.max(1, Math.floor(dailyBudget * IP_DAILY_SHARE));
+  const ipCounted = new Map<string, number>(); // beacons counted today per address; cleared with the daily budget
   let budget = { day: "", n: 0, warned: false };
   const admit = (ip: string, d: string): boolean => {
     const now = Date.now();
     const day = dayKey(now);
-    if (budget.day !== day) budget = { day, n: 0, warned: false };
+    if (budget.day !== day) {
+      budget = { day, n: 0, warned: false };
+      ipCounted.clear();
+    }
     if (budget.n >= dailyBudget) {
       if (!budget.warned) (budget.warned = true), console.warn(`[pulse] daily beacon budget (${dailyBudget}) reached; dropping until tomorrow`);
       return false;
@@ -491,12 +503,21 @@ export function pulseRouter<R>(express: ExpressLike<R>, opts: PulseRouterOptions
       seen = { until: now + 3600_000, ids: new Set() };
       ipDevices.set(ip, seen);
     }
+    const used = ipCounted.get(ip) ?? 0;
+    if (used >= ipShare) return false;
     if (!seen.ids.has(d)) {
       if (seen.ids.size >= devicesPerIp) return false;
       seen.ids.add(d);
     }
+    if (ipCounted.size >= 50_000 && !ipCounted.has(ip)) ipCounted.clear(); // bounded memory; worst case a fresh share
+    ipCounted.set(ip, used + 1);
     budget.n++;
     return true;
+  };
+  const giveBack = (ip: string) => {
+    budget.n = Math.max(0, budget.n - 1);
+    const used = ipCounted.get(ip);
+    if (used) ipCounted.set(ip, used - 1);
   };
   const hostOf = (h: string | undefined) => {
     try {
@@ -581,7 +602,7 @@ export function pulseRouter<R>(express: ExpressLike<R>, opts: PulseRouterOptions
       if (!hit || !admit(ipKey(req.ip), hit.d)) return;
       // A beacon the store refused (the device's DAILY_CAP) gives its place in the daily budget back: one device
       // looping past its cap used up the instance's budget in hours.
-      if ((await store.record(target.app, hit)) === "capped") budget.n = Math.max(0, budget.n - 1);
+      if ((await store.record(target.app, hit)) === "capped") giveBack(ipKey(req.ip));
     } catch (err) {
       console.error(`[pulse] record failed`, (err as Error)?.message);
     } finally {
