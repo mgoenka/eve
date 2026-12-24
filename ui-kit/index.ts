@@ -158,6 +158,8 @@ export { lazyWithRetry, importWithRetry, isChunkLoadError, reloadOnceForNewVersi
 export { registerServiceWorker } from './utils/serviceWorker';
 export type { RegisterServiceWorkerOptions } from './utils/serviceWorker';
 export { createLazySocket, IDLE_DISCONNECT_EVENT } from './utils/lazySocket';
+export { createLinkCheck, LINK_PING_EVENT, type LinkCheckOptions } from './utils/liveLink';
+export { createRoomRoute, routeCode, ROUTE_AUTH_KEY, type RoomRoute } from './utils/roomRoute';
 // Rooms with no internet (docs/nearby-play.md): a room server on the host's device, phone-to-phone links, and one
 // game socket that moves between the server and a device room.
 export { LocalServer, LocalServerSocket, LocalClientSocket, loopbackPair, LOCAL_ROOM_PROTOCOL, KEEPALIVE_MS, DEAD_AFTER_MS, type Link, type LocalServerOptions, type LocalClientOptions } from './utils/localRoom';
@@ -250,4 +252,8 @@ export type { SyncRecord, BackupFile } from './utils/backupProtocol';
 // Mojo: the play currency of every game. Sign Ɱ (U+2C6E) everywhere, on screen and in plain text.
 export { Mojo, MojoSign, MojoText, withMojoMark } from './components/Mojo';
 export { MOJO_NAME, MOJO_SYMBOL, MOJO_FONT_STACK, MOJO_LEGACY_SYMBOL, MOJO_RULE_LINE, formatMojo, mojoWords, mojoSpoken, withMojoSymbol, splitMojoSign, splitMojoAmounts, mojoRuleSection, type MojoFormatOptions, type MojoMarkWeight } from './utils/mojo';
+export { RegionSwitch, useRegion } from './components/RegionSwitch';
+export type { RegionSwitchProps } from './components/RegionSwitch';
+export { REGION_OPTIONS, cleanRegion, isIndia, defaultRegion, loadRegion, saveRegion, regionPromptLine, regionTag, activeRegion, setActiveRegion } from './utils/region';
+export type { Region } from './utils/region';
 export { isAdultTheme, adultThemeRule, adultThemeSafety, ADULT_SAFETY_SETTINGS, ADULT_THEME_LABEL } from './utils/adultTheme';

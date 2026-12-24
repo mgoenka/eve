@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 0d756eb 2026-12-19T07:30:29Z
+// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 5fec34c 2026-12-24T00:08:39Z
 // Link previews and crawl hygiene for the apps' Express servers (no dependencies).
 //   import { withPreview, isAssetMiss, safeRoomMap } from "./server/seo/index.ts";
 // - withPreview(html, { title, description, image, url }): the app's index.html with its <title>, meta
@@ -80,11 +80,14 @@ export function withPreview(html: string, p: Preview): string {
   return out;
 }
 
-/** Paths that must not fall through to index.html: anything with a file extension, and /.well-known/. */
+/**
+ * Paths that must not fall through to index.html: anything with a file extension (up to 12 letters, so
+ * .webmanifest is a real 404 too, not the app page with 200; 2026-12-24), and /.well-known/.
+ */
 export function isAssetMiss(path: string): boolean {
   if (path.startsWith("/.well-known/")) return true;
   const last = path.split("/").pop() ?? "";
-  return /\.[a-z0-9]{1,8}$/i.test(last);
+  return /\.[a-z0-9]{1,12}$/i.test(last);
 }
 
 /** A room table safe to index with any string (no "constructor" / "__proto__" surprises). */

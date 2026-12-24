@@ -110,8 +110,8 @@ export interface WatchOpenRoomsOptions {
 
 /**
  * Keeps the open-room list fresh: now, every 15 s while the page is visible, and when it comes back or the network
- * returns. Hidden: no requests and no nearby scans. Offline or a server error: the network and recent rows go
- * (nearby ones stay). Returns a stop function.
+ * returns. Hidden: no requests and no nearby scans. Offline or a server error: the network and recent rows go (nearby
+ * ones stay). A busy server (429) keeps the rows shown and is asked again after its Retry-After. Returns a stop function.
  */
 export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
   const doFetch = opts.fetch ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : undefined);
@@ -132,6 +132,8 @@ export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
   const now = opts.now ?? Date.now;
   let touchedAt = now();
   let askedAt = -Infinity;
+  /** The server said it is busy: no request before this (the list keeps its rows). */
+  let busyUntil = 0;
   const onInput = () => {
     const wasIdle = now() - touchedAt >= OPEN_ROOMS_IDLE_AFTER_MS;
     touchedAt = now();
@@ -170,6 +172,14 @@ export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
     const giveUp = setTimeout(() => mine.abort(), 8000); // captive Wi-Fi: give up instead of piling up
     try {
       const res = await doFetch(openRoomsUrl(opts.apiBase ?? '', recentRooms(opts.appId).map((r) => r.code)), { cache: 'no-store', signal: mine.signal, credentials: 'omit' });
+      // Busy (429): keep the rows the list already shows instead of blanking it, and wait as long as the server asks
+      // (Retry-After, at most 2 min) before asking again. A 5xx still clears them (the server may really be broken).
+      if (res.status === 429) {
+        const after = Number(res.headers?.get?.('Retry-After'));
+        busyUntil = now() + Math.min(120_000, Math.max(every, Number.isFinite(after) && after > 0 ? after * 1000 : 0));
+        return;
+      }
+      busyUntil = 0;
       const data: unknown = res.ok ? await res.json() : null;
       if (stopped || ctl !== mine) return;
       const d = (data && typeof data === 'object' ? data : {}) as { rooms?: unknown; recent?: unknown };
@@ -188,7 +198,7 @@ export function watchOpenRooms(opts: WatchOpenRoomsOptions): () => void {
     const t = now();
     if (t - touchedAt >= OPEN_ROOMS_IDLE_AFTER_MS && t - askedAt < OPEN_ROOMS_IDLE_EVERY_MS - 500) return;
     askedAt = t;
-    void ask();
+    if (t >= busyUntil) void ask();
     look();
   };
   const onVisibility = () => {

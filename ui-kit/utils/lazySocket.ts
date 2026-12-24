@@ -30,9 +30,23 @@
  *      fire and it rejoins by token; messages queued meanwhile, like a join, are still sent).
  *    · Socket.IO's own defaults stay: 20 s connect timeout, reconnect forever with 1–5 s randomized backoff. The
  *      server keeps a seat for its grace period (each game's rooms: about 2 min), so a brief drop keeps the seat.
+ *  - Refused by the server (a handshake middleware said no: idle-sockets' "too-many-connections" when a whole venue
+ *    shares one address, or a server that is shutting down): Socket.IO gives up for good after that (`active` turns
+ *    false) and the phone sat there forever. Here it tries again by itself after 5 s, then 10, 20 and every 30 s
+ *    (randomized), and at once when the network comes back or the tab is shown; the app's 'connect' and
+ *    'reconnect' listeners fire as after any reconnect (round 11, the 100-phone Bingo game).
+ *  - socket.io-client failed to load (a flaky network on the first connect, a deploy swapping the bundle): it tries
+ *    again by itself after 2 s, doubling to 30 s, and at once when the network is back or the tab is shown, while
+ *    the app still wants the connection. (`active` already said true, so apps never called connect() again and the
+ *    phone waited for ever; 2026-12-24.)
+ *  - Half-open links (liveLink.ts): a probe on connect, when the tab is shown or the network is back, and every
+ *    `linkCheckMs` (default 5 s) while connected and visible; a link that answered before and doesn't answer within
+ *    6 s is replaced (the app's 'connect' handler rejoins), instead of ~20 s of lost messages. Servers without the
+ *    kit's ping answer never trigger it. `{ linkCheckMs: 0 }` turns it off.
  */
 
 import { isAutomatedBrowser } from './testMode';
+import { createLinkCheck } from './liveLink';
 
 type Listener = (...args: any[]) => void;
 
@@ -56,6 +70,20 @@ export interface LazySocketOptions {
   hiddenDisconnectMs?: number;
   /** Websocket-only apps fall back to HTTP long-polling when a websocket can't be opened (default true). */
   pollingFallback?: boolean;
+  /** First wait before trying again after the server refused the connection (default 5000 ms; doubles to 30 s; 0 = never). */
+  refusedRetryMs?: number;
+  /** Link probe interval while connected and visible (default 5000 ms; 0 = no link check at all). */
+  linkCheckMs?: number;
+  /** A probe unanswered this long means the link is dead (default 6000 ms). */
+  linkAckMs?: number;
+  /** First wait before loading socket.io-client again after it failed to load (default 2000 ms; doubles to 30 s). */
+  loadRetryMs?: number;
+}
+
+/** The wait before refused attempt `n` (0-based): base, 2×, 4×… capped at 30 s (never below base), ±25 %. */
+export function refusedRetryDelay(n: number, base = 5000, rand: () => number = Math.random): number {
+  const ms = Math.max(base, Math.min(30_000, base * 2 ** Math.max(0, n)));
+  return Math.round(ms * (0.75 + rand() * 0.5));
 }
 
 /**
@@ -88,7 +116,18 @@ export function createLazySocket<S>(
   let suspended = false; // disconnected by this helper (hidden tab / idle room): resume when it makes sense
   let resuming = false;
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+  const refusedBase = opts.refusedRetryMs ?? 5000;
+  let refusedTimer: ReturnType<typeof setTimeout> | undefined;
+  let refusedTries = 0;
   const managerReconnect = new Set<Listener>();
+  const stopRefusedRetry = () => { clearTimeout(refusedTimer); refusedTimer = undefined; };
+  const loadBase = opts.loadRetryMs ?? 2000;
+  let loadTimer: ReturnType<typeof setTimeout> | undefined;
+  let loadTries = 0;
+  const linkEvery = opts.linkCheckMs ?? 5000;
+  let linkTimer: ReturnType<typeof setInterval> | undefined;
+  let link: ReturnType<typeof createLinkCheck> | null = null;
+  const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
   const run = (op: Op, key?: Pending['key']) => { if (real) op(real); else pending.push(key ? { op, key } : { op }); };
   /**
@@ -114,7 +153,33 @@ export function createLazySocket<S>(
   // The helper's own listeners. An app's `off('connect')` or `off()` (remove all) would drop them too, so
   // they are re-added after any such call (see api.off).
   const onIdle = () => { if (wantConnected) suspended = true; };
+  /**
+   * A connect_error after which Socket.IO stopped (`active` false: the server's middleware refused the handshake) is
+   * tried again here while the app still wants the connection. Transport errors (active stays true) are Socket.IO's.
+   */
+  const onConnectError = () => {
+    const s = real;
+    if (!s || s.active || s.connected || !wantConnected || suspended || refusedBase <= 0 || refusedTimer) return;
+    refusedTimer = setTimeout(() => {
+      refusedTimer = undefined;
+      if (!real || real.active || real.connected || !wantConnected || suspended) return;
+      refusedTries++;
+      resuming = true; // a fresh connection: fire the app's manager 'reconnect' listeners too
+      real.connect();
+    }, refusedRetryDelay(refusedTries, refusedBase));
+  };
+  const stopLinkTimer = () => { if (linkTimer) clearInterval(linkTimer); linkTimer = undefined; };
+  const probe = () => { if (link && real?.connected && visible()) link.probe(); };
+  const onDisconnect = () => stopLinkTimer();
   const onConnect = () => {
+    refusedTries = 0;
+    stopRefusedRetry();
+    if (link) {
+      probe();
+      stopLinkTimer();
+      linkTimer = setInterval(probe, linkEvery);
+      (linkTimer as { unref?: () => void }).unref?.();
+    }
     if (!resuming) return;
     resuming = false;
     // Apps that rejoin on the manager's 'reconnect' (fired only by automatic reconnection) hear it too.
@@ -123,8 +188,12 @@ export function createLazySocket<S>(
   const addInternal = (s: RealSocket) => {
     s.off(IDLE_DISCONNECT_EVENT, onIdle);
     s.off('connect', onConnect);
+    s.off('connect_error', onConnectError);
+    s.off('disconnect', onDisconnect);
     s.on(IDLE_DISCONNECT_EVENT, onIdle);
     s.on('connect', onConnect);
+    s.on('connect_error', onConnectError);
+    s.on('disconnect', onDisconnect);
   };
 
   const ensure = (): Promise<RealSocket> => {
@@ -135,6 +204,11 @@ export function createLazySocket<S>(
       const s = m.io({ ...withTransportFallback(ioOptions, opts.pollingFallback ?? true), ...(query ? { query } : {}), autoConnect: false }) as unknown as RealSocket;
       addInternal(s);
       real = s;
+      loadTries = 0;
+      if (linkEvery > 0) {
+        // A dead link is replaced like a kick: a fresh connection, the app's 'connect' and 'reconnect' listeners fire.
+        link = createLinkCheck(s, { ackMs: opts.linkAckMs ?? 6000, replace: () => { if (!real || !wantConnected) return; resuming = true; real.disconnect(); real.connect(); } });
+      }
       for (const p of pending.splice(0)) p.op(s);
       return s;
     }).catch((e) => { loading = null; throw e; });
@@ -157,9 +231,33 @@ export function createLazySocket<S>(
    * network just came back, or the player is looking again). disconnect() on a socket that isn't connected fires no
    * 'disconnect' event; it only cancels the pending attempt, and connect() opens a fresh one. Queued messages stay.
    */
+  /** socket.io-client didn't load: try again (2 s, doubling to 30 s) while the app still wants the connection. */
+  const loadAgain = (now = false) => {
+    if (real || !wantConnected || suspended) return;
+    if (now && typeof navigator !== 'undefined' && navigator.onLine === false) return; // 'online' tries again
+    if (now) { clearTimeout(loadTimer); loadTimer = undefined; }
+    if (loadTimer || loading) return;
+    loadTimer = setTimeout(() => {
+      loadTimer = undefined;
+      if (real || !wantConnected || suspended) return;
+      loadTries++;
+      ensure().then((s) => { if (wantConnected && !suspended && !s.active) s.connect(); }).catch(() => loadAgain());
+    }, now ? 0 : refusedRetryDelay(loadTries, loadBase));
+  };
   const kick = () => {
-    if (!real || !wantConnected || suspended || real.connected || !real.active) return;
+    if (!real) { loadAgain(true); return; }
+    if (!wantConnected || suspended) return;
+    // Connected, but maybe half-open after a network change: check it now.
+    if (real.connected) { probe(); return; }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (!real.active) {
+      // Refused earlier and waiting to try again: try now (the network came back, or the player is looking).
+      if (!refusedTimer) return;
+      stopRefusedRetry();
+      resuming = true;
+      real.connect();
+      return;
+    }
     resuming = true; // a fresh connection: fire the app's manager 'reconnect' listeners too
     real.disconnect();
     real.connect();
@@ -202,8 +300,8 @@ export function createLazySocket<S>(
     off(ev?: string, fn?: Listener) {
       if (!real) { cancelQueued('on', ev, fn); return api; }
       offReal(real, ev, fn);
-      // off() / off('connect') / off('idle-disconnect') also removed the helper's own listeners: put them back.
-      if (fn === undefined && (ev === undefined || ev === 'connect' || ev === IDLE_DISCONNECT_EVENT)) addInternal(real);
+      // off() / off('connect') / off('connect_error') / off('idle-disconnect') also removed the helper's own listeners: put them back.
+      if (fn === undefined && (ev === undefined || ev === 'connect' || ev === 'connect_error' || ev === IDLE_DISCONNECT_EVENT)) addInternal(real);
       return api;
     },
     // Keyed like on(): an off(ev, fn) before the client loads drops a queued once too (a React cleanup).
@@ -213,15 +311,21 @@ export function createLazySocket<S>(
     connect() {
       wantConnected = true;
       suspended = false;
+      stopRefusedRetry();
       // Only if still wanted when the client has loaded: a disconnect() in the meantime (canReachServer gave up after
       // 3 s on a slow network and the game went local) left a connected socket with no listeners until the idle sweep.
-      ensure().then((s) => { if (wantConnected && !suspended && !s.active) s.connect(); }).catch((e) => console.error('socket.io-client failed to load', e));
+      ensure().then((s) => { if (wantConnected && !suspended && !s.active) s.connect(); }).catch((e) => { console.error('socket.io-client failed to load', e); loadAgain(); });
       return api;
     },
     disconnect() {
       wantConnected = false;
       suspended = false;
       resuming = false;
+      stopRefusedRetry();
+      stopLinkTimer();
+      clearTimeout(loadTimer);
+      loadTimer = undefined;
+      refusedTries = 0;
       run((s) => s.disconnect());
       return api;
     },

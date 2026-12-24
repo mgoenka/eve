@@ -40,6 +40,8 @@ export interface BackupStatus {
   error?: string;
   /** False when this app backs up to files only. */
   cloud: boolean;
+  /** Changes too big (or not valid) to back up: they stay on this device only. Left out when 0. */
+  tooBig?: number;
   /**
    * Whether this device's key is (or may be) shared with another device: true after a link (either side) or a
    * restore, false for a key only this device has (never linked, or just unlinked), null when it can't be known (a
@@ -72,6 +74,8 @@ export interface BackupOptions {
    * foreground and when the network returns, no polling). With live sync on, it only runs if no sync for 5 minutes.
    */
   pullEveryMs?: number;
+  /** First wait before a failed sync with changes waiting tries again (doubles to 2 min). Default 15 s. */
+  retryAfterFailMs?: number;
   /**
    * Live sync (docs/backup-family.md): while the page is visible and online, ask the server every `liveEveryMs`
    * whether anything changed in this key's space (a tiny GET), and sync at once when it did, so linked devices see
@@ -273,6 +277,7 @@ export function createBackup(opts: BackupOptions): Backup {
   const cloud = opts.cloud !== false;
   const lazy = opts.lazy !== false;
   const pullEveryMs = opts.pullEveryMs ?? 0;
+  const retryAfterFailMs = Math.max(1, opts.retryAfterFailMs ?? 15_000);
   const liveEveryMs = opts.liveEveryMs ?? 0;
   const syncGapMs = Math.max(0, opts.syncGapMs ?? SYNC_GAP_MS);
   /** With live sync working, the regular pull is only a safety net. */
@@ -662,6 +667,12 @@ export function createBackup(opts: BackupOptions): Backup {
 
   let running: Promise<void> | null = null;
   let again = false;
+  /** Records left out of the cloud (too big or not valid): counted so the status can say so instead of a console warning. */
+  const tooBig = new Set<string>();
+  /** A failed sync with changes waiting tries again by itself: 15 s, doubling to 2 min, while the page is shown (round 11:
+   *  it used to wait for the next save, foreground or online event, so a server blip left changes on one device for hours). */
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let failStreak = 0;
   /** During a key switch in 'adopt' mode: ids the backup already had. */
   let adopting: Set<string> | null = null;
 
@@ -754,6 +765,7 @@ export function createBackup(opts: BackupOptions): Backup {
           if (size > LIMITS.dataBytes) {
             // Too big for one record: it stays on this device (and in exported files).
             console.warn(`[backup] ${app}: record ${id} is ${size} bytes, over the ${LIMITS.dataBytes} limit; not backed up`);
+            tooBig.add(id);
             dirty.delete(id);
             continue;
           }
@@ -761,6 +773,7 @@ export function createBackup(opts: BackupOptions): Backup {
           // 400 every time, so nothing would back up again: keep it on this device only, like an oversized one.
           if (!cleanRecord(wire, opts.kinds)) {
             console.warn(`[backup] ${app}: record ${id} (${r.kind}) is not a valid backup record; not backed up`);
+            tooBig.add(id);
             dirty.delete(id);
             continue;
           }
@@ -795,7 +808,7 @@ export function createBackup(opts: BackupOptions): Backup {
         // reached the old space only, so it stays "not backed up yet" for the new one, and so does anything newer it
         // brought back (this device had it when it left).
         const moved = normalizeKey(safeGet(keys.key) ?? '') !== syncKey;
-        if (!moved) for (const [id, at] of sentAt) if (db.records[id]?.updatedAt === at) dirty.delete(id);
+        if (!moved) for (const [id, at] of sentAt) if (db.records[id]?.updatedAt === at) { dirty.delete(id); tooBig.delete(id); }
         for (const raw of res.records ?? []) {
           const clean = cleanRecord(raw, opts.kinds);
           const r = clean && migrateRec(await open(clean, syncKey));
@@ -825,6 +838,8 @@ export function createBackup(opts: BackupOptions): Backup {
       savePrefs();
       lastError = undefined;
       live.failedUntil = 0;
+      failStreak = 0;
+      clearTimeout(retryTimer);
       state = prefs.enabled ? 'idle' : 'off'; // another tab may have turned it off meanwhile
       // The first real sync of this app's own key: offer it to the other apps (they adopt it if nothing stronger).
       if (family && !famPublishedAfterSync) {
@@ -836,6 +851,15 @@ export function createBackup(opts: BackupOptions): Backup {
       state = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error';
       // A sync that keeps failing (space full, server down) is not retried by every live tick: once per 30 s.
       live.failedUntil = Date.now() + 30_000;
+      if (cloud && prefs.enabled && dirty.size) {
+        const wait = Math.min(120_000, retryAfterFailMs * 2 ** Math.min(failStreak++, 4));
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => {
+          // Hidden: the visibilitychange listener syncs when the page comes back.
+          if (typeof document !== 'undefined' && document.hidden) return;
+          void syncNow();
+        }, wait);
+      }
       if (adopting) throw e;
     } finally {
       persistNow();
@@ -1307,6 +1331,7 @@ export function createBackup(opts: BackupOptions): Backup {
         count: liveCount(),
         cloud,
         shared: prefs.shared,
+        ...(tooBig.size ? { tooBig: tooBig.size } : {}),
         ...(lastError ? { error: lastError } : {}),
       }),
     subscribe(fn) {

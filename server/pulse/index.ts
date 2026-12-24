@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 0d756eb 2026-12-19T07:30:28Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 5fec34c 2026-12-24T00:08:39Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
@@ -45,8 +45,14 @@ export const DAILY_CAP = 400;
 const MAX_BODY = 1024;
 /** Counter shards per app (totals) and per app-day: each beacon increments one at random. */
 export const COUNTER_SHARDS = 10;
-/** New device ids one address may bring per hour (env PULSE_DEVICES_PER_IP): forged "users" stay cheap. */
-export const DEVICES_PER_IP = Number(process.env.PULSE_DEVICES_PER_IP) || 40;
+/**
+ * New device ids one address may bring per hour (env PULSE_DEVICES_PER_IP): forged "users" stay cheap, and a full
+ * 200-phone room on one venue Wi-Fi or carrier NAT is still counted (round 11: 40 counted 40 of a 100-phone Bingo
+ * game; the daily budget and the shared minute still bound what a flood costs).
+ */
+export const DEVICES_PER_IP = Number(process.env.PULSE_DEVICES_PER_IP) || 250;
+/** Beacons one address may send per minute: a full room's phones opening the game together (round 11, was 60). */
+export const BEACONS_PER_IP_MINUTE = 600;
 /** Beacons one instance counts per day (env PULSE_DAILY_BUDGET): each is a Firestore transaction (~4 writes). */
 export const DAILY_BUDGET = Number(process.env.PULSE_DAILY_BUDGET) || 20_000;
 
@@ -399,7 +405,7 @@ export interface PulseRouterOptions {
   originApps?: Record<string, string>;
   projectId?: string;
   store?: PulseStore;
-  /** Beacons per IP per minute (default 60). */
+  /** Beacons per IP per minute (default BEACONS_PER_IP_MINUTE). */
   perMinute?: number;
   /** Where GET /public reads the rounded totals (default: the pulse service). */
   publicUrl?: string;
@@ -461,7 +467,7 @@ export function pulseRouter<R>(express: ExpressLike<R>, opts: PulseRouterOptions
   const store = opts.store ?? createStore(opts.projectId ? { projectId: opts.projectId } : {});
   const isProd = process.env.NODE_ENV === "production";
   const allowed = new Set(["localhost", "127.0.0.1", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
-  const perIp = new RateLimiter(opts.perMinute ?? 60, 60_000);
+  const perIp = new RateLimiter(opts.perMinute ?? BEACONS_PER_IP_MINUTE, 60_000);
   const global = new RateLimiter(5000, 60_000);
   // Bounds what a forged flood can cost (same guard as the stats service): one address brings at most devicesPerIp
   // new device ids an hour, and the instance counts at most dailyBudget beacons a day. Dropped beacons still get 204.

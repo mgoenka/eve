@@ -229,6 +229,11 @@ export function BackupModal({ open, onClose, backup, initialCode, title, what, n
                   Sync now <RefreshIcon size={15} className={s.state === 'syncing' ? 'animate-spin' : ''} />
                 </button>
               ) : null}
+              {s.enabled && s.tooBig ? (
+                <p className="text-mg-2xs text-mg-muted" role="status">
+                  {s.tooBig === 1 ? '1 item is' : `${s.tooBig} items are`} too big to back up, so {s.tooBig === 1 ? 'it stays' : 'they stay'} on this device only.
+                </p>
+              ) : null}
             </div>
 
             <section className="flex flex-col gap-3" aria-label="Use on another device">
