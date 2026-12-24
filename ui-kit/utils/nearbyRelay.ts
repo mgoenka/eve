@@ -10,11 +10,16 @@
  *   relayRoomRenamed(next)                                           // the room was renamed (old name kept as alias)
  *   stopRelay()                                                      // leaving / new game / page closing
  *
+ * Shared rooms (server-kit/cluster, docs/shared-rooms.md): each upstream names its room in the handshake (mgRoom, as
+ * createRoomRoute does), so it reaches the instance that holds the room wherever it lands. It starts with the relayed
+ * room and follows the code of any join / create / rejoin event the phone sends (reconnecting first if it differs).
+ *
  * The Nearby devices permission is asked at most once for this (a host who said no isn't asked again on every
  * game); Bluetooth is never switched on for it (an offline host is asked, a relay just doesn't start).
  */
 import { DEAD_AFTER_MS, KEEPALIVE_MS, LOCAL_ROOM_PROTOCOL, type Link } from './localRoom';
 import { nearbyTransport, type NearbyRoomOffer, type NearbyTransport } from './nearby';
+import { createRoomRoute, routeCode, type RoomRoute } from './roomRoute';
 
 type Listener = (...args: any[]) => void;
 
@@ -27,6 +32,21 @@ export interface RelayUpstream {
   onAny(fn: (ev: string, ...args: any[]) => void): unknown;
   emit(ev: string, ...args: unknown[]): unknown;
   disconnect(): unknown;
+  /** socket.io-client's Socket has it: used to reconnect when the phone joins another room than the one named. */
+  connect?(): unknown;
+}
+
+/** Events that pick a room: their first argument names it ({ roomCode | room | code } or the code itself). */
+const ROOM_EVENT = /join|create|rejoin/i;
+/** The room a phone's event picks ('' = none). */
+export function roomOfRelayedEvent(ev: string, args: readonly unknown[]): string {
+  if (!ROOM_EVENT.test(ev)) return '';
+  const a = args[0];
+  if (typeof a === 'string') return routeCode(a);
+  if (!a || typeof a !== 'object') return '';
+  const o = a as Record<string, unknown>;
+  for (const k of ['roomCode', 'room', 'code']) if (typeof o[k] === 'string' && o[k]) return routeCode(o[k]);
+  return '';
 }
 
 /** Frames the phone sends (see localRoom.ts). */
@@ -43,11 +63,16 @@ const MAX_FRAME = 64 * 1024;
 
 /**
  * Pass one nearby phone's link through to the game server. `connect` opens a fresh upstream socket (not yet
- * connected is fine; it is connected here). Resolves when the link is closed.
+ * connected is fine; it is connected here) and should pass `route.auth` as its auth, so the handshake names the
+ * room (`room` to start with, then whatever the phone joins). Resolves when the link is closed.
  */
-export function relayLink(link: Link, connect: () => Promise<RelayUpstream>): void {
+export function relayLink(link: Link, connect: (route: RoomRoute) => Promise<RelayUpstream>, room = ''): void {
   let up: RelayUpstream | null = null;
   let open = true;
+  const route = createRoomRoute();
+  route.set(room);
+  /** The upstream is reconnecting to reach the phone's room: its disconnect is not the server going away. */
+  let moving = false;
   const send = (f: unknown) => { if (open) { try { link.send(JSON.stringify(f)); } catch { /* gone */ } } };
   const end = () => {
     if (!open) return;
@@ -77,6 +102,17 @@ export function relayLink(link: Link, connect: () => Promise<RelayUpstream>): vo
       return;
     }
     if (f.t === 'ev' && up && typeof f.ev === 'string' && !RESERVED.has(f.ev) && Array.isArray(f.a)) {
+      // Joining or creating a room: the upstream must be on the instance that has it (emits wait for the reconnect).
+      const code = roomOfRelayedEvent(f.ev, f.a);
+      if (code) {
+        const u = up;
+        if (typeof u.connect === 'function') {
+          // Set first: moveTo's disconnect fires synchronously.
+          const was = moving;
+          moving = true;
+          moving = route.moveTo({ get connected() { return u.connected; }, connect: () => u.connect!(), disconnect: () => u.disconnect() }, code) || was;
+        } else route.set(code);
+      }
       const k = f.k;
       if (typeof k === 'number') up.emit(f.ev, ...f.a, (...res: unknown[]) => send({ t: 'ack', k, a: res.filter((x) => typeof x !== 'function') }));
       else up.emit(f.ev, ...f.a);
@@ -86,7 +122,7 @@ export function relayLink(link: Link, connect: () => Promise<RelayUpstream>): vo
   async function openUpstream() {
     let s: RelayUpstream;
     try {
-      s = await connect();
+      s = await connect(route);
     } catch {
       send({ t: 'refuse', why: 'offline' });
       end();
@@ -99,7 +135,9 @@ export function relayLink(link: Link, connect: () => Promise<RelayUpstream>): vo
       // The server's events go down as they are (functions can't cross the link; server-side acks aren't used).
       s.onAny((ev: string, ...args: unknown[]) => send({ t: 'ev', ev, a: args.filter((x) => typeof x !== 'function') }));
       // The server went away: the phone sees its room drop and redials (and rejoins by its seat token).
-      s.on('disconnect', () => { send({ t: 'bye' }); end(); });
+      s.on('disconnect', () => { if (moving) return; send({ t: 'bye' }); end(); });
+      s.on('connect', () => { moving = false; });
+      s.on('connect_error', () => { if (moving) { moving = false; send({ t: 'bye' }); end(); } });
       send({ t: 'welcome', id: s.id || `r${Date.now().toString(36)}` });
     };
     if (s.connected) { ready(); return; }
@@ -153,10 +191,21 @@ async function readyForRelay(t: NearbyTransport): Promise<boolean> {
   return t.prepare();
 }
 
-function connectUpstream(): Promise<RelayUpstream> {
+type AuthCb = (data: Record<string, unknown>) => void;
+/** The app's own auth option (an object, or socket.io-client's callback form), then the relay's room on top. */
+function routedAuth(base: unknown, route: RoomRoute): (cb: AuthCb) => void {
+  return (cb) => route.auth((mine) => {
+    const done = (b: unknown) => cb({ ...(b && typeof b === 'object' ? (b as Record<string, unknown>) : {}), ...mine });
+    if (typeof base === 'function') (base as (cb: AuthCb) => void)(done);
+    else done(base);
+  });
+}
+
+function connectUpstream(route?: RoomRoute): Promise<RelayUpstream> {
   const load = loader;
   if (!load) return Promise.reject(new Error('no socket loader'));
-  return load().then(({ io }) => io({ ...ioOpts, forceNew: true, reconnection: false, autoConnect: true }) as RelayUpstream);
+  const auth = route ? routedAuth(ioOpts.auth, route) : ioOpts.auth;
+  return load().then(({ io }) => io({ ...ioOpts, ...(auth !== undefined ? { auth } : {}), forceNew: true, reconnection: false, autoConnect: true }) as RelayUpstream);
 }
 
 async function advertise(): Promise<void> {
@@ -174,7 +223,7 @@ async function advertise(): Promise<void> {
     anyPhone = true;
     links.add(link);
     link.onClose(() => links.delete(link));
-    relayLink(link, connectUpstream);
+    relayLink(link, connectUpstream, relayRoom);
   }, { aliases });
   // stopRelay() (or another start) ran while the offer was being set up: don't leave this one advertising.
   if (gen !== mine || advertising !== turn) { next.stop(); return; }
