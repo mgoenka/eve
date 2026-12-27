@@ -66,6 +66,7 @@ import { StopCard } from './StopCard';
 import { bookingSlot, openTableUrl } from '../lib/reservations';
 import { NumberField } from './NumberField';
 import { EveLogo } from './EveLogo';
+import { notableNight } from '../lib/notableNights';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, ReportContentButton, SparklesIcon, copyToClipboard, isNativeApp, prefersReducedMotion, scrollBehavior, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
 import { CalendarPlusIcon, CheckIcon, StarIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
@@ -135,6 +136,12 @@ function formatDate(iso: string): string {
   if (diffDays === 0) return 'Tonight';
   if (diffDays === 1) return 'Tomorrow';
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+/** The hint under a date field: "Tonight", "Tomorrow" or the day, plus a notable night ("Tonight · New Year's Eve"). */
+function dateHint(iso: string): string {
+  const night = notableNight(isDayISO(iso) ? iso : todayISO());
+  return night ? `${formatDate(iso)} \u00b7 ${night.name}` : formatDate(iso);
 }
 
 function readURLParams() {
@@ -2770,7 +2777,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-eve-cream/55 italic font-serif">
-                  {formatDate(whenISO)}
+                  {dateHint(whenISO)}
                 </p>
               </div>
             </div>
@@ -3598,7 +3605,7 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
               onChange={(e) => setDraftWhen(e.target.value)}
               className="w-full px-4 py-3 rounded-2xl bg-white/5 border border-white/10 focus:border-eve-gold focus:outline-none transition-colors text-base text-eve-cream"
             />
-            {isDayISO(draftWhen) && <span className="mt-1 block text-[11px] text-eve-cream/55 italic font-serif">{formatDate(draftWhen)}</span>}
+            {isDayISO(draftWhen) && <span className="mt-1 block text-[11px] text-eve-cream/55 italic font-serif">{dateHint(draftWhen)}</span>}
           </label>
           <label className="block">
             <span className="block text-[12px] tracking-wide text-eve-gold/80 mb-2 font-medium">First stop at</span>
