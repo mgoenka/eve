@@ -98,14 +98,19 @@ function isRawBody(b: unknown): b is BodyInit {
   );
 }
 
-function friendly(kind: FetchErrorKind, status: number): string {
+const BUSY_TEXT = 'The server is busy or restarting. Please try again in a moment.';
+
+function friendly(kind: FetchErrorKind, status: number, body?: unknown): string {
   switch (kind) {
     case 'timeout': return 'The server took too long to respond. Please try again.';
     case 'network': return "Can't reach the server. Check your connection and try again.";
     case 'aborted': return 'Request cancelled.';
     case 'parse': return 'The server sent an unexpected response.';
     default:
-      if (status === 429) return 'Too many requests — please wait a moment and try again.';
+      // A bare 429 (no JSON error code: Cloud Run's "Rate exceeded." when no instance is free), 502, 503 and 504 are
+      // the platform starting, restarting or full; they clear by themselves (round 12). An app's own 429 keeps its text.
+      if (status === 429) return serverCode(body) ? 'Too many requests — please wait a moment and try again.' : BUSY_TEXT;
+      if (status === 502 || status === 503 || status === 504) return BUSY_TEXT;
       if (status >= 500) return 'The server had a problem. Please try again.';
       return 'Request failed (' + status + ').';
   }
@@ -171,7 +176,7 @@ export async function fetchJson<T = unknown>(url: string, options: FetchJsonOpti
         }
       } else if (responseType === 'json') parsed = null;
       if (!res.ok) {
-        throw new FetchError('http', serverMessage(parsed) || friendly('http', res.status), { status: res.status, url, body: parsed, attempts: attempt + 1 });
+        throw new FetchError('http', serverMessage(parsed) || friendly('http', res.status, parsed), { status: res.status, url, body: parsed, attempts: attempt + 1 });
       }
       return parsed as T;
     } catch (e) {

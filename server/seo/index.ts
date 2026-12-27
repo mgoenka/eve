@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 1b3425a 2026-12-24T00:37:06Z
+// Synced from app-platform/server-kit/seo/index.ts. Do not edit here. VERSION 0e7eea5 2026-12-27T18:31:22Z
 // Link previews and crawl hygiene for the apps' Express servers (no dependencies).
 //   import { withPreview, isAssetMiss, safeRoomMap } from "./server/seo/index.ts";
 // - withPreview(html, { title, description, image, url }): the app's index.html with its <title>, meta
@@ -9,9 +9,10 @@
 // - safeRoomMap(): an object with no prototype, safe to index with any user-typed room code.
 // - precompressedAssets(distDir): serves the build's brotli-11 copies of /assets/* (ui-kit's Vite plugin writes them
 //   to dist/.br/) to browsers that accept br: ~15% fewer bytes than on-the-fly compression, and no work per request.
+//   A file the build doesn't have (an old hash, a *.js.map) gets a quiet 404 here instead of a logged ENOENT stack.
 
 import { createReadStream, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 export interface Preview {
   title?: string;
@@ -152,9 +153,26 @@ type BrRes = { statusCode: number; headersSent?: boolean; setHeader(k: string, v
  *   app.use("/assets", express.static(path.join(DIST, "assets"), { immutable: true, maxAge: "1y", fallthrough: false, index: false }));
  * The list of copies is read once at startup, so a request only looks up a name: no path is built from the URL.
  */
-export function precompressedAssets(distDir: string, opts: { dir?: string } = {}) {
+export function precompressedAssets(distDir: string, opts: { dir?: string; quietMisses?: boolean } = {}) {
   const root = join(distDir, ".br", opts.dir ?? "assets");
   const files = new Map<string, { size: number; etag: string; type: string }>();
+  // Every plain file in dist/assets, read once (round 12): a request for a file the build doesn't have (an old hash
+  // after a deploy, a crawler's *.js.map) is answered 404 here, quietly. Before, it went on to express.static with
+  // fallthrough: false, whose 404 error reached Express's final handler, which logs it with a stack:
+  // "[Error: ENOENT: no such file or directory, stat '/app/dist/assets/….js.map']" in many apps' live logs.
+  const plain = new Set<string>();
+  const dir = join(distDir, opts.dir ?? "assets");
+  if (opts.quietMisses !== false) {
+    try {
+      for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+        if (!e.isFile()) continue;
+        const rel = join(e.parentPath, e.name).slice(dir.length + 1).split(sep).join("/");
+        plain.add(rel);
+      }
+    } catch {
+      /* no assets folder (dev, tests): every request goes on as before */
+    }
+  }
   try {
     for (const name of readdirSync(root)) {
       if (!name.endsWith(".br")) continue;
@@ -168,14 +186,32 @@ export function precompressedAssets(distDir: string, opts: { dir?: string } = {}
   } catch {
     /* no precompressed copies (an older build, or precompress: false): everything goes on as before */
   }
+  /** A file written after startup (a rebuild under a running dev server) is found too; a miss costs one stat. */
+  const builtSince = (name: string): boolean => {
+    if (!name || name.includes("..") || /[\\\0:]/.test(name)) return false;
+    try {
+      if (!statSync(join(dir, name)).isFile()) return false;
+    } catch {
+      return false;
+    }
+    plain.add(name);
+    return true;
+  };
   return (req: BrReq, res: BrRes, next: () => void): void => {
-    if (!files.size || (req.method !== "GET" && req.method !== "HEAD") || req.headers.range) return next();
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
     let name: string;
     try {
       name = decodeURIComponent(req.path.replace(/^\//, ""));
     } catch {
       return next();
     }
+    if (plain.size && !plain.has(name) && !files.has(name) && !builtSince(name)) {
+      res.statusCode = 404;
+      res.setHeader("Cache-Control", "no-store");
+      res.end();
+      return;
+    }
+    if (!files.size || req.headers.range) return next();
     const f = files.get(name);
     if (!f || !acceptsBrotli(req.headers["accept-encoding"])) return next();
     res.setHeader("Content-Type", f.type);

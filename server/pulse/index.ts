@@ -1,4 +1,4 @@
-// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 1b3425a 2026-12-24T00:37:06Z
+// Synced from app-platform/server-kit/pulse/index.ts. Do not edit here. VERSION 0e7eea5 2026-12-27T18:31:21Z
 /**
  * Pulse: anonymous, cookie-free usage counts for every app and the website.
  *
@@ -288,29 +288,56 @@ export function createMemoryStore() {
   return store;
 }
 
-export function createFirestoreStore(projectId = PULSE_PROJECT): PulseStore {
-  let dbPromise: Promise<Firestore> | null = null;
+/** Games this instance already knows are counted (their games/{fp} doc exists): at most this many, oldest out first. */
+const SEEN_GAMES_MAX = 20_000;
+
+export function createFirestoreStore(
+  projectId = PULSE_PROJECT,
+  /** Tests: a Firestore stand-in (collection/doc/runTransaction) and its FieldValue. */
+  opts: { firestore?: () => Promise<{ db: Firestore; FieldValue: { increment(n: number): unknown } }> } = {},
+): PulseStore {
+  let dbPromise: Promise<{ db: Firestore; FieldValue: { increment(n: number): unknown } }> | null = null;
   // The SDK (gRPC + protobufs) is heavy: load it on first use so cold starts stay fast.
-  const db = () =>
-    (dbPromise ??= import("@google-cloud/firestore").then(({ Firestore }) => new Firestore({ projectId, ignoreUndefinedProperties: true })));
+  const load = () =>
+    (dbPromise ??= opts.firestore
+      ? opts.firestore()
+      : import("@google-cloud/firestore").then(({ Firestore, FieldValue }) => ({ db: new Firestore({ projectId, ignoreUndefinedProperties: true }), FieldValue })));
+  // Round 12: every phone of a 500-phone room sends a game beacon with the same fingerprint, and each one's
+  // transaction read games/{fp}: 500 transactions contending on one doc, and some failed ("record failed"). Once a
+  // transaction here has seen the doc exist (or written it), later beacons for that game skip it: freshGame=false,
+  // no read. The first beacon on each instance still decides in a transaction, so a game counts once everywhere.
+  const seenGames = new Map<string, number>(); // `${app}/${fp}` → the game doc's `at`
+  const markSeen = (key: string, at: number) => {
+    seenGames.delete(key);
+    seenGames.set(key, at);
+    if (seenGames.size > SEEN_GAMES_MAX) seenGames.delete(seenGames.keys().next().value as string);
+  };
 
   return {
     kind: "firestore",
     async record(app, hit, now = Date.now()) {
-      const fs = await db();
-      const { FieldValue } = await import("@google-cloud/firestore");
+      const { db: fs, FieldValue } = await load();
       const inc = (o: Record<string, any>): Record<string, any> =>
         Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" ? FieldValue.increment(v) : inc(v)]));
       const appRef = fs.collection("pulse").doc(app);
       const devRef = appRef.collection("devices").doc(deviceIdOf(app, hit.d));
-      const gameRef = hit.g ? appRef.collection("games").doc(hit.g) : null;
-      return fs.runTransaction(async (tx) => {
+      const gameKey = hit.g ? `${app}/${hit.g}` : null;
+      const seenAt = gameKey ? seenGames.get(gameKey) : undefined;
+      const known = seenAt !== undefined && now - seenAt < GAME_TTL_MS;
+      const gameRef = hit.g && !known ? appRef.collection("games").doc(hit.g) : null;
+      let gameAt: number | null = null;
+      const result = await fs.runTransaction(async (tx) => {
+        gameAt = null;
         const [snap, gameSnap] = await Promise.all([tx.get(devRef), gameRef ? tx.get(gameRef) : null]);
         const dev = snap.exists ? (snap.data() as Device) : null;
-        const p = plan(hit, dev, now, !gameSnap?.exists);
+        if (gameSnap?.exists) gameAt = Number((gameSnap.data() as { at?: unknown } | undefined)?.at) || now;
+        const p = plan(hit, dev, now, !known && !gameSnap?.exists);
         if (!p) return "capped" as const;
         // expireAt: Firestore TTL policies (collection groups "devices" and "games") delete these on their own.
-        if (gameRef && !gameSnap?.exists) tx.set(gameRef, { at: now, expireAt: new Date(Number(now) + GAME_TTL_MS) });
+        if (gameRef && !gameSnap?.exists) {
+          tx.set(gameRef, { at: now, expireAt: new Date(Number(now) + GAME_TTL_MS) });
+          gameAt = now;
+        }
         const counted = ["sessions", "games", "uses", "seconds", "days"];
         const devDoc = Object.fromEntries(Object.entries(p.device).map(([k, v]) => [k, counted.includes(k) ? FieldValue.increment(v as number) : v]));
         tx.set(devRef, { ...devDoc, expireAt: new Date(Number(now) + DEVICE_TTL_MS) }, { merge: true });
@@ -321,6 +348,8 @@ export function createFirestoreStore(projectId = PULSE_PROJECT): PulseStore {
         tx.set(appRef.collection("shards").doc(w.totalShard), { ...inc(w.totals), ...(w.lastAt ? { lastAt: w.lastAt } : {}) }, { merge: true });
         return "counted" as const;
       });
+      if (gameKey && gameAt !== null) markSeen(gameKey, gameAt);
+      return result;
     },
   };
 }

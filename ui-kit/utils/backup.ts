@@ -74,7 +74,7 @@ export interface BackupOptions {
    * foreground and when the network returns, no polling). With live sync on, it only runs if no sync for 5 minutes.
    */
   pullEveryMs?: number;
-  /** First wait before a failed sync with changes waiting tries again (doubles to 2 min). Default 15 s. */
+  /** First wait before a failed sync with changes waiting tries again (doubles, up to 30 s). Default 15 s. */
   retryAfterFailMs?: number;
   /**
    * Live sync (docs/backup-family.md): while the page is visible and online, ask the server every `liveEveryMs`
@@ -267,6 +267,14 @@ export async function authTokenFor(app: string, key: string): Promise<string> {
   const bits = (await hkdf(key, `${app}:auth`, 'bits')) as Uint8Array;
   // 32 bytes → 32 characters; the token only has to be unguessable (256 derived bits), not uniform.
   return Array.from(bits.subarray(0, KEY_LENGTH), (b) => KEY_ALPHABET[b % KEY_ALPHABET.length]).join('');
+}
+
+const SYNC_RETRY_CAP_MS = 30_000;
+/** The wait before a failed sync tries again: `base`, doubling per failure in a row, never past 30 s (or `base` if an
+ *  app chose a longer first wait). Exported for tests. */
+export function syncRetryWaitMs(base: number, streak: number): number {
+  const cap = Math.max(SYNC_RETRY_CAP_MS, base);
+  return Math.min(cap, base * 2 ** Math.min(Math.max(0, streak), 4));
 }
 
 export function createBackup(opts: BackupOptions): Backup {
@@ -669,8 +677,10 @@ export function createBackup(opts: BackupOptions): Backup {
   let again = false;
   /** Records left out of the cloud (too big or not valid): counted so the status can say so instead of a console warning. */
   const tooBig = new Set<string>();
-  /** A failed sync with changes waiting tries again by itself: 15 s, doubling to 2 min, while the page is shown (round 11:
-   *  it used to wait for the next save, foreground or online event, so a server blip left changes on one device for hours). */
+  /** A failed sync with changes waiting tries again by itself: 15 s, then every 30 s, while the page is shown (round 11:
+   *  it used to wait for the next save, foreground or online event, so a server blip left changes on one device for hours).
+   *  Round 12: the wait stops at 30 s (it grew to 2 min, so a restart that took a minute left changes waiting 2 more), and
+   *  the network coming back or the page being shown again still syncs at once (start()'s listeners). */
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let failStreak = 0;
   /** During a key switch in 'adopt' mode: ids the backup already had. */
@@ -852,7 +862,7 @@ export function createBackup(opts: BackupOptions): Backup {
       // A sync that keeps failing (space full, server down) is not retried by every live tick: once per 30 s.
       live.failedUntil = Date.now() + 30_000;
       if (cloud && prefs.enabled && dirty.size) {
-        const wait = Math.min(120_000, retryAfterFailMs * 2 ** Math.min(failStreak++, 4));
+        const wait = syncRetryWaitMs(retryAfterFailMs, failStreak++);
         clearTimeout(retryTimer);
         retryTimer = setTimeout(() => {
           // Hidden: the visibilitychange listener syncs when the page comes back.

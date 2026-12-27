@@ -39,6 +39,11 @@
  *    again by itself after 2 s, doubling to 30 s, and at once when the network is back or the tab is shown, while
  *    the app still wants the connection. (`active` already said true, so apps never called connect() again and the
  *    phone waited for ever; 2026-12-24.)
+ *  - Offline sends (round 12, Covert's host offline 20+ s): what the app sends while the socket is down keeps only the
+ *    latest of each event without an ack (a timer tick or a game state sent every second: 60 of them otherwise), at
+ *    most 32, and those go out after the app's own 'connect' handlers have asked for the room back, not before. On
+ *    reconnect they used to flush first, counted against the server's flood limit ("Too many taps") and reached it
+ *    from a socket that was not the host yet. Sends with an ack (a join) are all kept, in order.
  *  - Half-open links (liveLink.ts): a probe on connect, when the tab is shown or the network is back, and every
  *    `linkCheckMs` (default 5 s) while connected and visible; a link that answered before and doesn't answer within
  *    6 s is replaced (the app's 'connect' handler rejoins), instead of ~20 s of lost messages. Servers without the
@@ -97,6 +102,32 @@ export function withTransportFallback(ioOptions: Record<string, unknown>, pollin
   return { ...ioOptions, transports: ['websocket', 'polling'], tryAllTransports: true };
 }
 
+/** Offline sends kept without an ack (the latest of each event). */
+export const OFFLINE_KEEP = 32;
+
+type BufferedPacket = { data?: unknown; id?: unknown };
+const eventName = (p: unknown): string | null => {
+  const d = (p as BufferedPacket | null)?.data;
+  return p && typeof p === 'object' && Array.isArray(d) && typeof d[0] === 'string' && (p as BufferedPacket).id === undefined ? d[0] : null;
+};
+/**
+ * Socket.IO's send buffer, in place: of the packets without an ack, the latest of each event (at most `keep`, the
+ * newest); packets with an ack, and anything that isn't an event packet, all stay, in order.
+ */
+export function compactSendBuffer(buf: unknown[], keep = OFFLINE_KEEP): void {
+  const seen = new Set<string>();
+  const out: unknown[] = [];
+  for (let i = buf.length - 1; i >= 0; i--) {
+    const p = buf[i];
+    const ev = eventName(p);
+    if (ev === null) { out.push(p); continue; }
+    if (seen.has(ev) || seen.size >= keep) continue;
+    seen.add(ev);
+    out.push(p);
+  }
+  if (out.length !== buf.length) buf.splice(0, buf.length, ...out.reverse());
+}
+
 export const IDLE_DISCONNECT_EVENT = 'idle-disconnect';
 
 type Op = (s: RealSocket) => void;
@@ -128,6 +159,32 @@ export function createLazySocket<S>(
   let linkTimer: ReturnType<typeof setInterval> | undefined;
   let link: ReturnType<typeof createLinkCheck> | null = null;
   const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+  /** Offline sends without an ack, taken out of Socket.IO's buffer as the connection opens: sent after 'connect'. */
+  let held: unknown[][] = [];
+  const holdBuffered = (s: RealSocket) => {
+    if (!s.sendBuffer?.length) return;
+    compactSendBuffer(s.sendBuffer);
+    const keep: unknown[] = [];
+    for (const p of s.sendBuffer) {
+      if (eventName(p) === null) keep.push(p);
+      else held.push((p as { data: unknown[] }).data);
+    }
+    s.sendBuffer.splice(0, s.sendBuffer.length, ...keep);
+    // A connection that opened and was refused, then opened again: still the latest of each event.
+    const byName = new Map<string, unknown[]>();
+    for (const d of held) { byName.delete(d[0] as string); byName.set(d[0] as string, d); }
+    held = [...byName.values()].slice(-OFFLINE_KEEP);
+  };
+  const sendHeld = () => {
+    if (!held.length) return;
+    const h = held;
+    held = [];
+    // After every 'connect' listener (the app's rejoin goes first): this listener was added before the app's.
+    setTimeout(() => {
+      if (!real?.connected) { held = [...h, ...held]; return; }
+      for (const d of h) real.emit(...(d as [string, ...unknown[]]));
+    }, 0);
+  };
 
   const run = (op: Op, key?: Pending['key']) => { if (real) op(real); else pending.push(key ? { op, key } : { op }); };
   /**
@@ -172,6 +229,7 @@ export function createLazySocket<S>(
   const probe = () => { if (link && real?.connected && visible()) link.probe(); };
   const onDisconnect = () => stopLinkTimer();
   const onConnect = () => {
+    sendHeld();
     refusedTries = 0;
     stopRefusedRetry();
     if (link) {
@@ -203,6 +261,8 @@ export function createLazySocket<S>(
       const query = isAutomatedBrowser() ? { ...((ioOptions.query as Record<string, string>) || {}), mgTest: '1' } : ioOptions.query;
       const s = m.io({ ...withTransportFallback(ioOptions, opts.pollingFallback ?? true), ...(query ? { query } : {}), autoConnect: false }) as unknown as RealSocket;
       addInternal(s);
+      // The Manager's 'open' comes before the server's CONNECT answer, when Socket.IO would flush its buffer.
+      s.io.on('open', () => holdBuffered(s));
       real = s;
       loadTries = 0;
       if (linkEvery > 0) {
@@ -221,6 +281,7 @@ export function createLazySocket<S>(
     resuming = true;
     run((s) => {
       if (s.sendBuffer) s.sendBuffer.length = 0;
+      held = [];
       if (!s.active) s.connect();
     });
     return true;
@@ -306,7 +367,13 @@ export function createLazySocket<S>(
     },
     // Keyed like on(): an off(ev, fn) before the client loads drops a queued once too (a React cleanup).
     once(ev: string, fn: Listener) { run((s) => s.once(ev, fn), { kind: 'on', ev, fn }); return api; },
-    emit(ev: string, ...args: unknown[]) { run((s) => s.emit(ev, ...args)); return api; },
+    emit(ev: string, ...args: unknown[]) {
+      run((s) => {
+        s.emit(ev, ...args);
+        if (s.sendBuffer && s.sendBuffer.length > 1) compactSendBuffer(s.sendBuffer);
+      });
+      return api;
+    },
     timeout(ms: number) { return { emit: (ev: string, ...args: unknown[]) => { run((s) => s.timeout(ms).emit(ev, ...args)); return api; } }; },
     connect() {
       wantConnected = true;

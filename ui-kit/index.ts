@@ -159,6 +159,13 @@ export { registerServiceWorker } from './utils/serviceWorker';
 export type { RegisterServiceWorkerOptions } from './utils/serviceWorker';
 export { createLazySocket, IDLE_DISCONNECT_EVENT } from './utils/lazySocket';
 export { createLinkCheck, LINK_PING_EVENT, type LinkCheckOptions } from './utils/liveLink';
+export { watchRoomLink, phoneLinkNotice, ROOM_LINK_UP } from './utils/roomLink';
+export type { RoomLink, RoomLinkSocket, RoomLinkOptions } from './utils/roomLink';
+export { useRoomLink } from './hooks/useRoomLink';
+export { createStateSender } from './utils/stateSender';
+export type { StateSender } from './utils/stateSender';
+export { busyRetryAfter, retryOnceWhenBusy } from './utils/busyRetry';
+export type { BusyRetryOptions } from './utils/busyRetry';
 export { createRoomRoute, routeCode, ROUTE_AUTH_KEY, type RoomRoute } from './utils/roomRoute';
 // Rooms with no internet (docs/nearby-play.md): a room server on the host's device, phone-to-phone links, and one
 // game socket that moves between the server and a device room.

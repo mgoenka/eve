@@ -483,6 +483,7 @@ the grounded answer so saved copies still show it; don't serve one user's ground
 | `useMediaQuery(q)` / `useIsPhone()` | live media query / `< 640px` |
 | `useOnline()` | `navigator.onLine`, live |
 | `useWakeLock(enabled)` → `{ supported, active }` | keeps the screen on (host/TV screens), re-acquires on tab focus |
+| `useRoomLink(socket, enabled, graceMs = 2000)` → `{ down, unreachable }` (+ `phoneLinkNotice(...)`, `watchRoomLink` without React, utils/roomLink.ts) | this device's link to its room: nothing for a blip, `down` past the grace, `unreachable` after a failed connect; while not connected and still wanted it calls `socket.connect()` every 5 s. `phoneLinkNotice({ down, unreachable, retrying: socket.active, hostAway })` is the phone's one-line notice. Was lib/roomLink.ts in six games (round 12) |
 | `useKeyShortcut(key \| keys, handler, { minGapMs = 250, enabled, allowInInputs, preventDefault })` (+ `createKeyShortcut` without React) | single-key shortcuts that are safe to hold: key repeats ignored, presses closer than `minGapMs` dropped, never while typing in a field or with Ctrl/⌘/Alt; `' '`/`'Space'` and letters in either case; the latest handler is used (inline arrows are fine). Use it for Space / N style host keys (a held Space set state ~30×/s and crashed Bingo's host with React #185) |
 
 ## 7. Utilities
@@ -504,6 +505,13 @@ the grounded answer so saved copies still show it; don't serve one user's ground
   }
   ```
   For AI calls keep the total under ~20 s: e.g. `timeoutMs: 9000, retries: 1`.
+- `createStateSender(emit, gapMs = 120)` → `{ send, cancel }` (utils/stateSender.ts) — the host's game state: the
+  first change goes out at once, a burst within `gapMs` goes out as its latest (150 phones asking for the board at
+  once made 150 × 150 frames). Was utils/stateSender.ts in Derby, Showcase, Ballpark (round 12).
+- `retryOnceWhenBusy(run, { stillWanted?, onWait?, maxWaitS = 20, signal? })` / `busyRetryAfter(err)`
+  (utils/busyRetry.ts) — on HTTP 503 `ai_busy` (nothing charged) waits what the server asked (2–20 s) and runs the
+  action once more; for one AI call use `aiFetchJson(url, { busyRetry: true | { stillWanted, onWait } })`, which also
+  takes `signal` from its options. Was utils/busyRetry.ts in Recipe and Travel (round 12).
 - `lazyWithRetry(() => import('./HeavyScreen'))` — `React.lazy` that reloads the page once when a chunk 404s after a
   deploy (30 s loop guard in sessionStorage). Also `importWithRetry(() => import('lib'))` for non-component modules,
   `isChunkLoadError(e)`. Wrap lazy components in `<Suspense fallback={<Skeleton … />}>`.

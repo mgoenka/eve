@@ -9,6 +9,8 @@ import { fetchJson, FetchError } from './fetchJson';
 import type { FetchJsonOptions } from './fetchJson';
 import { isNativeApp, nativePlatform } from './native';
 import { showToast } from './toastBus';
+import { retryOnceWhenBusy } from './busyRetry';
+import type { BusyRetryOptions } from './busyRetry';
 import { playCreditsProvider } from './creditsPlay';
 import { webCreditsProvider } from './creditsWeb';
 
@@ -379,6 +381,13 @@ export interface AiFetchJsonOptions extends FetchJsonOptions {
   /** Toast "Lots of people are using this right now…" on HTTP 503 ai_busy (default: as creditsSheet). Pass false when the app shows its own message. */
   toastOnBusy?: boolean;  /** Android: after a 402, wait while the sheet is open and run the call again once enough Sparks are bought (default true). */
   retryAfterPurchase?: boolean;
+  /**
+   * HTTP 503 ai_busy (nothing charged): wait what the server asked (2–20 s) and try once more by itself, instead of
+   * failing at once (round 12; Travel's and Recipe's own copies did this). `true` or options (stillWanted, onWait,
+   * maxWaitS); the wait ends early on `signal`. With toastOnBusy on, the wait shows "Trying again in N seconds…"
+   * (unless onWait is given) and only the last busy answer shows the usual busy toast.
+   */
+  busyRetry?: boolean | Omit<BusyRetryOptions, 'signal'> | undefined;
 }
 
 /**
@@ -506,6 +515,30 @@ export const sparksUsedText = (used: number) => `✨ ${used.toLocaleString('en-U
  * When credits are off (the website today) it is exactly fetchJson.
  */
 export async function aiFetchJson<T = unknown>(url: string, options: AiFetchJsonOptions = {}): Promise<T> {
+  const { busyRetry, ...rest } = options;
+  if (!busyRetry) return aiFetchOnce<T>(url, rest);
+  const { ai = 'action', creditsSheet = ai === 'action', toastOnBusy = creditsSheet && ai === 'action' } = rest;
+  const retry = busyRetry === true ? {} : busyRetry;
+  let attempts = 0;
+  return retryOnceWhenBusy((attempt) => {
+    attempts = attempt + 1;
+    return aiFetchOnce<T>(url, attempt === 0 ? { ...rest, toastOnBusy: false } : rest);
+  }, {
+    ...retry,
+    signal: rest.signal,
+    onWait:
+      retry.onWait ??
+      (toastOnBusy
+        ? (s) => showToast({ id: 'mg-ai-busy', tone: 'info', message: `Lots of people are using this right now. Trying again in ${s} second${s === 1 ? '' : 's'}…`, duration: s * 1000 })
+        : undefined),
+  }).catch((err: unknown) => {
+    // A first busy answer that wasn't tried again (a long wait, the action cancelled) still says so.
+    if (toastOnBusy && attempts === 1 && err instanceof AiBusyError) showToast({ id: 'mg-ai-busy', tone: 'info', message: err.message });
+    throw err;
+  });
+}
+
+async function aiFetchOnce<T = unknown>(url: string, options: AiFetchJsonOptions = {}): Promise<T> {
   const { ai = 'action', creditsSheet = ai === 'action', toastOnBusy = creditsSheet && ai === 'action', retryAfterPurchase = true, ...fetchOptions } = options;
   let retryHeader: string | null = null;
   const userHook = fetchOptions.onResponse;

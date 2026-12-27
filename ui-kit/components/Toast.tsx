@@ -73,8 +73,9 @@ export function ToastProvider({ children, position = 'bottom', max = 3 }: ToastP
     },
     [dismiss, max],
   );
-  // A pointer on a toast, or focus in it (its Undo / Reload button), holds it: an Undo that vanishes while you reach
-  // for it, or while a screen reader reads it, is no Undo. Leaving starts its time again (at least 2 s).
+  // A mouse on a toast's buttons, or focus in it (its Undo / Reload button), holds it: an Undo that vanishes while you
+  // reach for it, or while a screen reader reads it, is no Undo. Leaving starts its time again (at least 2 s). A finger
+  // never holds it (round 12: a touch that ended on a toast kept it over the game's Next button).
   const hold = useCallback((id: string) => {
     const t = timers.current.get(id);
     if (t) clearTimeout(t);
@@ -111,12 +112,14 @@ export function ToastProvider({ children, position = 'bottom', max = 3 }: ToastP
               <div
                 key={t.id}
                 role={t.tone === 'error' ? 'alert' : 'status'}
-                onPointerEnter={() => hold(t.id)}
-                onPointerLeave={(e) => { if (!e.currentTarget.contains(document.activeElement)) release(t); }}
+                onPointerEnter={(e) => { if (e.pointerType !== 'touch') hold(t.id); }}
+                onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !e.currentTarget.contains(document.activeElement)) release(t); }}
                 onFocus={() => hold(t.id)}
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) release(t); }}
+                // Taps pass through the toast's text to the game under it (round 12: "Updating the game server,
+                // reconnecting…" sat over Derby's Next button); only its own buttons take them.
                 className={cx(
-                  'pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-mg border bg-mg-elevated/95 px-4 py-3 text-sm text-mg-text shadow-mg-card backdrop-blur-md animate-mg-pop',
+                  'pointer-events-none flex w-full max-w-md items-start gap-3 rounded-mg border bg-mg-elevated/95 px-4 py-3 text-sm text-mg-text shadow-mg-card backdrop-blur-md animate-mg-pop',
                   toneStyles[t.tone].box,
                 )}
               >
@@ -132,18 +135,25 @@ export function ToastProvider({ children, position = 'bottom', max = 3 }: ToastP
                       t.action?.onClick();
                       dismiss(t.id);
                     }}
-                    className="relative -my-1 min-h-9 shrink-0 rounded-mg-sm bg-mg-gold px-3 text-sm font-semibold text-mg-on-gold hover:bg-mg-gold-hover before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
+                    // The button itself is the 44 px tap area (round 12; it was a 36 px pill with a ::before that
+                    // tap-target probes don't see); the gold pill inside looks and sits exactly as before, focus ring included.
+                    className="pointer-events-auto group -my-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-mg-sm text-sm font-semibold text-mg-on-gold focus-visible:outline-none"
                   >
-                    {t.action.label}
+                    <span className="inline-flex min-h-9 items-center rounded-mg-sm bg-mg-gold px-3 group-hover:bg-mg-gold-hover group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-mg-gold group-focus-visible:[outline-style:solid]">
+                      {t.action.label}
+                    </span>
                   </button>
                 ) : null}
+                {/* 44 px button (round 12; it was 36 px with a ::before); the 36 px hover square inside sits as before. */}
                 <button
                   type="button"
                   aria-label="Dismiss"
                   onClick={() => dismiss(t.id)}
-                  className="relative -my-1 -mr-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-mg-sm text-mg-muted hover:bg-white/5 hover:text-mg-text before:absolute before:-inset-1 before:content-['']"
+                  className="pointer-events-auto group -my-2 -ml-1 -mr-3 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-mg-sm text-mg-muted hover:text-mg-text focus-visible:outline-none"
                 >
-                  <CloseIcon size={16} />
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-mg-sm group-hover:bg-white/5 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-mg-gold group-focus-visible:[outline-style:solid]">
+                    <CloseIcon size={16} />
+                  </span>
                 </button>
               </div>
             ))}
