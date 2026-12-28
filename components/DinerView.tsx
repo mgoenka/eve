@@ -68,7 +68,7 @@ import { NumberField } from './NumberField';
 import { EveLogo } from './EveLogo';
 import { notableNight } from '../lib/notableNights';
 import { useOpenRules, useOpenSettings } from './RulesContext';
-import { AppFooter, AppHeader, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, ReportContentButton, SparklesIcon, copyToClipboard, isNativeApp, prefersReducedMotion, scrollBehavior, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
+import { AppFooter, AppHeader, CreditsChip, ExternalLinkIcon, IconButton, Modal, MoreApps, ReportContentButton, SparklesIcon, copyToClipboard, fitLength, isNativeApp, prefersReducedMotion, scrollBehavior, shareOrCopy, speculativeAiAllowed, tagShareText, tagShareUrl, trackPulse, useToast } from '../ui-kit';
 import { CalendarPlusIcon, CheckIcon, StarIcon, ChevronDownIcon, ClockIcon, DeleteIcon, EditIcon, HistoryIcon, MicIcon, PauseIcon, PlayIcon, RetryIcon, SendIcon, ShareIcon, ShuffleIcon, StopIcon, VolumeOnIcon } from '../ui-kit/components/icons';
 
 interface Props {
@@ -2378,7 +2378,8 @@ export function DinerView({ onSwitchToRestaurant, planSignal = 0 }: Props) {
   const addToCalendar = useCallback(async () => {
     const dateISO = /^\d{4}-\d{2}-\d{2}$/.test(whenISO || '') ? whenISO : todayISO();
     const ics = eveningIcs({ title: planTitle || 'My evening', city, dateISO, stops });
-    const name = `${(planTitle || 'eve-evening').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'eve-evening'}.ics`;
+    // The plan's own title in any script ("दिवाली की शाम"), cut on a whole character.
+    const name = `${fitLength((planTitle || 'eve-evening').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, ''), 40).replace(/-$/, '') || 'eve-evening'}.ics`;
     const file = new File([ics], name, { type: 'text/calendar' });
     // The Android app's web view can't save a blob download: hand the file to the share sheet there.
     if (isNativeApp() && navigator.canShare?.({ files: [file] })) {
