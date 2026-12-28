@@ -35,13 +35,8 @@ export function cleanSpecialText(raw: unknown, max: number): string {
   return t.length > max ? t.slice(0, max).trimEnd() : t;
 }
 
-/** Stable brand id for a restaurant ("name-city" slug), the same formula the restaurant page uses. */
-export function brandIdFor(restaurantName: string, city: string): string {
-  return `${(restaurantName || 'eve').toLowerCase()}-${(city || 'brand').toLowerCase()}`
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
-}
+/** Stable brand id for a restaurant ("name-city" slug), the same formula the restaurant page uses (lib/brandId.ts). */
+export { brandIdFor } from '../lib/brandId.ts';
 
 export type PromptSpecial = { restaurantName: string; cuisine: string; dishName: string; caption: string };
 

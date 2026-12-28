@@ -68,3 +68,20 @@ test('brand ids match the restaurant page formula', async () => {
   const { brandIdFor } = await import('./specials.ts');
   assert.equal(brandIdFor("Joe's Diner", 'Austin, TX'), 'joe-s-diner-austin-tx');
 });
+
+test('brand ids keep letters in other scripts, and Latin ids stay as they were', async () => {
+  const { brandIdFor } = await import('./specials.ts');
+  const { BRAND_ID_RE } = await import('../lib/brandId.ts');
+  // Latin names: the original a-z0-9 slug, so stored Instagram connections keep their id.
+  assert.equal(brandIdFor('Café Mocha', 'São Paulo'), 'caf-mocha-s-o-paulo');
+  assert.equal(brandIdFor('Joe’s Diner', 'Austin', true), 'shop-joe-s-diner-austin');
+  // Devanagari: two restaurants in one city no longer share the city's id (they were both "delhi").
+  const a = brandIdFor('शर्मा ढाबा', 'Delhi');
+  const b = brandIdFor('गुप्ता स्वीट्स', 'Delhi');
+  assert.equal(a, 'शर्मा-ढाबा-delhi');
+  assert.notEqual(a, b);
+  assert.equal(brandIdFor('शर्मा ढाबा', 'दिल्ली'), 'शर्मा-ढाबा-दिल्ली'); // was "" (no id at all)
+  for (const id of [a, b, brandIdFor('शर्मा ढाबा', 'दिल्ली', true), 'joe-s-diner-austin-tx']) assert.ok(BRAND_ID_RE.test(id), id);
+  assert.ok(!BRAND_ID_RE.test('a/b') && !BRAND_ID_RE.test('a.b') && !BRAND_ID_RE.test(''));
+  assert.ok([...brandIdFor('क'.repeat(200), 'x')].length <= 80);
+});

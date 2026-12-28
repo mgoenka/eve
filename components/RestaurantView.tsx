@@ -7,6 +7,7 @@ import { generateContentPack, postSpecial, restaurantMetrics, synthesize, sugges
 import type { SuggestSpecialResponse } from '../services/eveService';
 import { EveLogo } from './EveLogo';
 import { brandKey, loadBrand, saveBrand, shouldSaveBrand } from '../lib/brandStore';
+import { brandIdFor } from '../lib/brandId';
 import { useOpenRules, useOpenSettings } from './RulesContext';
 import { AppFooter, AppHeader, CreditsChip, IconButton, ReportContentButton, SparklesIcon, isNativeApp, speculativeAiAllowed, trackPulse, useCredits } from '../ui-kit';
 
@@ -201,10 +202,7 @@ export function RestaurantView({ onSwitchToDiner, kind = 'restaurant' }: Props) 
   const [igAvailable, setIgAvailable] = useState<boolean>(false);
 
   // Stable brand id: slugified "name-city"
-  const brandId = `${isShop ? 'shop-' : ''}${(name || 'eve').toLowerCase()}-${(city || 'brand').toLowerCase()}`
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
+  const brandId = brandIdFor(name, city, isShop);
 
   // Fetch brand from server on mount + when name/city stabilize. Reads
   // Instagram-connected state and any other server-side brand info.

@@ -50,6 +50,7 @@ import { withPreview, isAssetMiss, queryString, escapeHtml, assetLinks, precompr
 import { CITIES, findCity } from './data/cities';
 import { clampBudget, currencyIn, formatMoney } from './lib/currency';
 import { SPECIAL_CAPTION_MAX, SPECIAL_NAME_MAX, brandIdFor, cleanSpecialText, saveSpecial, specialsPromptBlock } from './server/specials.ts';
+import { BRAND_ID_RE } from './lib/brandId.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1975,7 +1976,6 @@ app.post('/api/post-special', async (req, res) => {
 // Instagram is connected. Tokens, billing ids and keys never leave the server.
 // (Brands are written only by the Instagram OAuth callback and the Stripe
 // webhook; there is no unauthenticated write endpoint.)
-const BRAND_ID_RE = /^[a-z0-9-]{1,80}$/;
 
 app.get('/api/restaurant/brand/:id', async (req, res) => {
   if (!BRAND_ID_RE.test(req.params.id)) return jsonError(res, 400, 'bad brand id');
