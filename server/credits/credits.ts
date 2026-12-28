@@ -156,6 +156,9 @@ export interface RunOptions {
   action: string;
   /** Pre-check: the user needs at least this many available credits (min 1). Use estimateCredits(). */
   estimate: number;
+  /** The request, for a retry of an action that doesn't pay (no wallet): replayed per IP + X-MG-Request-Id.
+   *  Optional: run(identify(req), …) in one expression finds it without this. */
+  req?: ReqLike;
 }
 
 export interface RunResult<T> {
@@ -616,7 +619,7 @@ export function createCredits(options: CreditsOptions) {
    */
   function identify(req: ReqLike): Wallet | null {
     const wallet = walletFor(req);
-    if (!mustPay({ native: isNativeRequest(req), wallet, packageName: pkg, webEnabled: webEnabledNow() })) return null;
+    if (!mustPay({ native: isNativeRequest(req), wallet, packageName: pkg, webEnabled: webEnabledNow() })) return notPaying(req);
     if (!wallet) throw new CreditsError(402, 'wallet_required');
     return wallet;
   }
@@ -648,20 +651,46 @@ export function createCredits(options: CreditsOptions) {
    * Keyed by wallet + action + request id + the run's number within its request (a handler may run twice).
    */
   const replays = new Map<string, { p: Promise<RunResult<unknown>>; until: number }>();
-  const runSeq = new WeakMap<Wallet, number>();
+  const runSeq = new WeakMap<object, number>();
   const REPLAY_MAX = 300;
+  // Not paying (most web visitors): the owner pays Gemini, so a retry must not run it twice either (round 13,
+  // reviewer E). identify(req) returning null leaves its request here for the run() of the same expression
+  // (`run(identify(req), …)`); cleared at the next microtask, so a run() after an await never takes another's.
+  let freeReq: ReqLike | null = null;
+  function notPaying(req: ReqLike): null {
+    freeReq = req;
+    queueMicrotask(() => { if (freeReq === req) freeReq = null; });
+    return null;
+  }
 
   async function run<T>(wallet: Wallet | null, opts: RunOptions, fn: (meter: Meter) => Promise<T>): Promise<RunResult<T>> {
     const meter = newMeter();
-    // Free AI test mode (server/ai-guard.ts: automated requests, or off Cloud Run): Gemini answers with fixtures,
-    // so nothing is charged and an empty wallet is never refused.
-    if (!wallet || aiFixturesNow()) return { value: await fn(meter), charged: 0, balance: null };
+    const fixtures = aiFixturesNow();
+    // Not paying, or the free AI test mode (server/ai-guard.ts: automated requests, or off Cloud Run: Gemini answers
+    // with fixtures, nothing is charged and an empty wallet is never refused). A retry (same request id, same
+    // caller) still gets the first try's answer instead of a second model call; fixture answers are keyed apart.
+    if (!wallet || fixtures) {
+      const req = opts.req ?? (wallet ? null : freeReq);
+      if (!wallet) freeReq = null;
+      const rid = wallet ? wallet.requestId : req ? header(req, REQUEST_ID_HEADER).trim() : '';
+      const seqOf: object | null = wallet ?? req;
+      if (!rid || !REQUEST_ID_RE.test(rid) || !seqOf) return { value: await fn(meter), charged: 0, balance: null };
+      const seq = (runSeq.get(seqOf) ?? 0) + 1;
+      runSeq.set(seqOf, seq);
+      const who = wallet ? wallet.key : `ip:${ipOf(req!)}`;
+      return replayed<T>(`${fixtures ? 'fx' : 'free'}|${who}|${opts.action}|${seq}|${rid}`, async () => ({ value: await fn(meter), charged: 0, balance: null }));
+    }
     const rid = wallet.requestId;
     const seq = (runSeq.get(wallet) ?? 0) + 1;
     runSeq.set(wallet, seq);
     wallet = await currentWeb(wallet).catch(() => wallet!);
     if (!rid) return runPaid(wallet, opts, fn, meter);
-    const replayKey = `${wallet.key}|${opts.action}|${seq}|${rid}`;
+    const paying = wallet;
+    return replayed<T>(`${wallet.key}|${opts.action}|${seq}|${rid}`, () => runPaid(paying, opts, fn, meter));
+  }
+
+  /** The first try's answer for a retry with the same key within REQUEST_REPLAY_MS (charged 0), else `start()`. */
+  async function replayed<T>(replayKey: string, start: () => Promise<RunResult<T>>): Promise<RunResult<T>> {
     const t = Date.now();
     const prev = replays.get(replayKey);
     if (prev && prev.until > t) {
@@ -680,7 +709,7 @@ export function createCredits(options: CreditsOptions) {
         replays.delete(oldest);
       }
     }
-    const p = runPaid(wallet, opts, fn, meter);
+    const p = start();
     const entry = { p: p as Promise<RunResult<unknown>>, until: t + REQUEST_REPLAY_MS };
     replays.set(replayKey, entry);
     p.catch(() => {

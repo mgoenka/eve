@@ -17,6 +17,7 @@ export function isChunkLoadError(e: unknown): boolean {
  * reloaded in the last 30 s — so a genuinely broken chunk can't cause a reload loop.
  */
 export function reloadOnceForNewVersion(): boolean {
+  if (isOffline()) return false; // a reload while offline only shows the browser's offline page
   const last = Number(safeGet(RELOAD_KEY, 'session') ?? '0');
   if (Date.now() - last < LOOP_GUARD_MS) return false;
   // No session storage (blocked site data): the guard can't be remembered across the reload, so a chunk that is
@@ -34,12 +35,26 @@ export function importWithRetry<T>(factory: () => Promise<T>): Promise<T> {
       return mod;
     },
     (err: unknown) => {
+      // Offline (round 13): the chunk didn't vanish, the network did. Reloading now would land on the browser's
+      // offline page; wait for the connection and try the import again instead.
+      if (isChunkLoadError(err) && isOffline()) return waitForOnline().then(() => importWithRetry(factory));
       if (isChunkLoadError(err) && reloadOnceForNewVersion()) {
         return new Promise<T>(() => { /* page is reloading */ });
       }
       throw err;
     },
   );
+}
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function waitForOnline(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !isOffline()) return resolve();
+    window.addEventListener('online', () => resolve(), { once: true });
+  });
 }
 
 /**

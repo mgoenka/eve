@@ -6,7 +6,7 @@ import { haptic, hapticsSettingEnabled } from '../utils/haptics';
 import { Modal } from './Modal';
 import { Switch } from './Switch';
 import { localAiSettingEnabled } from '../utils/localAiSetting';
-import { importWithRetry, lazyWithRetry } from '../utils/lazyWithRetry';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 // The on-device AI row and its engine (utils/localAi.ts, ~22 KB) load only in apps with AI features: fetched when the
 // browser is idle after the first screen, so the row is there when Settings opens (round 10).
@@ -41,7 +41,8 @@ export function SettingsSheet({ open, onClose, title = 'Settings', show = {}, ch
   useEffect(() => {
     if (!showAi) return;
     const idle = typeof requestIdleCallback === 'function' ? requestIdleCallback : (cb: () => void) => setTimeout(cb, 1500);
-    idle(() => void importWithRetry(loadLocalAiSetting).catch(() => {}));
+    // A warm-up only: a failed prefetch (offline, hidden tab) must never reload the page; the real open retries.
+    idle(() => void loadLocalAiSetting().catch(() => {}));
   }, [showAi]);
   const vibrateSupported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   return (

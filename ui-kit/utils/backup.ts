@@ -325,7 +325,11 @@ export function createBackup(opts: BackupOptions): Backup {
   const load = (): Persisted => {
     const raw = safeGet(keys.db);
     lastDbText = raw;
-    return parseDb(raw) ?? { records: {}, dirty: [], cursor: 0, gen: 0 };
+    const db = parseDb(raw);
+    // Round 13: a half-written or hand-edited store starts empty (the cloud copy pulls back in from cursor 0) but the
+    // bad text is kept aside under `<db key>:unreadable` first, never silently written over.
+    if (!db && raw) keepUnreadable(keys.db, raw);
+    return db ?? { records: {}, dirty: [], cursor: 0, gen: 0 };
   };
 
   // shared: see BackupStatus.shared (null = unknown). It belongs to the key: a newer `at` (key move) brings its own.
@@ -338,6 +342,7 @@ export function createBackup(opts: BackupOptions): Backup {
       const shared = typeof p.shared === 'boolean' ? p.shared : guessShared(p);
       return { enabled: cloud && (p.enabled ?? opts.defaultEnabled ?? true), lastSyncAt: p.lastSyncAt ?? 0, used: !!p.used, at: p.at ?? 0, onAt: p.onAt ?? 0, solo: !!p.solo, shared };
     } catch {
+      if (raw) keepUnreadable(keys.prefs, raw);
       return { enabled: cloud && (opts.defaultEnabled ?? true), lastSyncAt: 0, used: false, at: 0, onAt: 0, solo: false, shared: false };
     }
   };

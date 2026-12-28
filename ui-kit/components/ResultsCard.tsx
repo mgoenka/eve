@@ -1,6 +1,6 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import { Suspense } from 'react';
-import { importWithRetry, lazyWithRetry } from '../utils/lazyWithRetry';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { cx } from '../utils/cx';
 import { SCORE_CARD_SIZES, scoreCardAccent } from '../utils/scoreCard';
 import type { ScoreCardData, ScoreCardFormat, ScoreCardPlayer } from '../utils/scoreCard';
@@ -36,7 +36,8 @@ let preloaded = false;
 export function preloadResultsCard(): void {
   if (preloaded) return;
   preloaded = true;
-  void importWithRetry(loadImpl).catch(() => { preloaded = false; });
+  // A warm-up only: a failed preload (offline, mid-game) must never reload the page; the card's own load retries.
+  void loadImpl().catch(() => { preloaded = false; });
 }
 
 /**

@@ -40,10 +40,13 @@ export function jumpClock(): JumpClock {
     (t as { unref?: () => void }).unref?.();
     return t;
   }) as typeof setTimeout;
+  // …but the test itself awaits timers too (nextEvent, a short wait), and with every timer unref'd Node would end the
+  // run mid-await. One ref'd interval keeps the process up until restore().
+  const keepAlive = setInterval(() => {}, 60_000);
   return {
     jump(ms: number) { skew += ms; },
     get skew() { return skew; },
-    restore() { Date.now = realNow; globalThis.setTimeout = realSetTimeout; },
+    restore() { Date.now = realNow; globalThis.setTimeout = realSetTimeout; clearInterval(keepAlive); },
   };
 }
 
