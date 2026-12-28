@@ -23,7 +23,8 @@ const namesAStop = (t: string, stops: Array<{ name: string }>) => {
  * the heard words are in her line, and at least two words), so it isn't treated as the user talking.
  */
 export function isEcho(heard: string, said: string): boolean {
-  const w = (t: string) => t.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+  // Words in any script: a Hindi line ("चलो दिल्ली हाट चलते हैं") was all dropped, so it never counted as an echo.
+  const w = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
   const h = w(heard);
   if (h.length < 2 || !said) return false;
   const s = new Set(w(said));

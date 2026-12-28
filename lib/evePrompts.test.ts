@@ -35,6 +35,8 @@ test('the mic hearing Eve back is an echo; the user talking over her is not', ()
   const line = 'You walk into Lucca Osteria and the candlelight finds you first.';
   assert.equal(isEcho('walk into Lucca Osteria and the candlelight', line), true);
   assert.equal(isEcho('swap the second stop for live music', line), false);
+  assert.equal(isEcho('दिल्ली हाट चलते हैं', 'चलो, दिल्ली हाट चलते हैं!'), true);
+  assert.equal(isEcho('कुछ सस्ता बताओ', 'चलो, दिल्ली हाट चलते हैं!'), false);
   assert.equal(isEcho('no', line), false);
 });
 
