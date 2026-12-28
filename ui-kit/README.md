@@ -77,6 +77,10 @@ export default defineConfig({ plugins: [react(), tailwindcss(), mgKit()] });
 2. writes `dist/sw.js` from `ui-kit/sw-template.js` with the precache list (every built html/js/css/font/image
    ≤1.5 MB, minus maps, og images, screenshots, and lazy JS chunks over 100 KB that `index.html` doesn't load —
    PDF export, share video, QR scanner…; they're cached on first use) and a content-hash version.
+3. adds `/mg-boot.js` first in `<head>`: a start-up error before the app mounts (a module throwing on a damaged saved
+   value, a chunk that failed to load) shows "Something went wrong" with Reload after 4 s instead of the splash
+   forever. `mgKit({ boot: { resetKeys: ['settlers:*'], keepKeys: [...] } })` (the ErrorBoundary's lists) adds
+   "Reset saved data"; the key backup forgets those keys on this device only on the next load. `boot: false` is off.
 
 Options: `mgKit({ sw: false })`, `mgKit({ preloadFonts: false })`,
 `mgKit({ sw: { swSrc: 'public/sw.js' } })` to keep an app's own worker (put `[/* __MG_PRECACHE__ */]` and
@@ -263,7 +267,7 @@ plus an app-specific slot. `open`, `onClose`, `title` ('Settings'), `show={{ sou
 Friendly fallback instead of a white screen: **Reload**, **Reset saved data and reload** (clears this origin's
 localStorage + sessionStorage + SW caches, or only `resetKeys` — exact keys or `'prefix*'`), optional back-to-hub,
 collapsible error details. A chunk-load error after a deploy reloads once automatically (loop-guarded).
-Props: `appName`, `hubHref` (hub; `false` hides), `resetKeys`, `fallback(error, reset)`, `onError`.
+Props: `appName`, `hubHref` (hub; `false` hides), `resetKeys` (`[]`: nothing to erase, no Reset button), `keepKeys` (never erased, e.g. a journal), `fallback(error, reset)`, `onError`.
 
 ### Loaders
 - `Spinner` — `size` (20), `label` ('Loading', '' when a visible label is next to it).
@@ -464,6 +468,10 @@ another device (the device showing a code takes it down once the other device us
 (existing localStorage keys). Server side: `server-kit/backup` (`scripts/sync-backup.sh`). Full guide: the
 app-platform README, "Backup and sync".
 
+### `SwipeRow` (swipe a list row: mail-app style)
+
+`<SwipeRow right={{ label, icon, className, onAction }} left={…}>row</SwipeRow>`: on a touch screen, slide the row right or left past the line (30% of its width, 64–120 px) and let go to run that side's action; the colour and icon behind it show what it does and the phone ticks when it is far enough. A mouse never swipes (keep hover buttons for it), vertical scrolling is untouched, and the tap that ends a swipe doesn't click. `swipeThreshold` / `swipeOffset` are the pure maths. A swipe is only a shortcut: every action must also be a visible button or menu item in the row (screen readers, keyboards, TV remotes and mice can't swipe; the strip behind the row is hidden from them). Letter's chat rows (right: read, left: star; 2026-12-27).
+
 ### `SearchSuggestions` (+ `utils/searchSuggestions.ts` `isSearchSuggestionsHtml`, plain TS a server can import)
 For answers grounded with Google Search (Gemini `tools: [{ googleSearch: {} }]`). Google's Gemini API terms require
 grounded results to be shown with their Search Suggestions, unmodified. Pass
@@ -485,6 +493,8 @@ the grounded answer so saved copies still show it; don't serve one user's ground
 | `useWakeLock(enabled)` → `{ supported, active }` | keeps the screen on (host/TV screens), re-acquires on tab focus |
 | `useRoomLink(socket, enabled, graceMs = 2000)` → `{ down, unreachable }` (+ `phoneLinkNotice(...)`, `watchRoomLink` without React, utils/roomLink.ts) | this device's link to its room: nothing for a blip, `down` past the grace, `unreachable` after a failed connect; while not connected and still wanted it calls `socket.connect()` every 5 s. `phoneLinkNotice({ down, unreachable, retrying: socket.active, hostAway })` is the phone's one-line notice. Was lib/roomLink.ts in six games (round 12) |
 | `useKeyShortcut(key \| keys, handler, { minGapMs = 250, enabled, allowInInputs, preventDefault })` (+ `createKeyShortcut` without React) | single-key shortcuts that are safe to hold: key repeats ignored, presses closer than `minGapMs` dropped, never while typing in a field or with Ctrl/⌘/Alt; `' '`/`'Space'` and letters in either case; the latest handler is used (inline arrows are fine). Use it for Space / N style host keys (a held Space set state ~30×/s and crashed Bingo's host with React #185) |
+| `useSwipeNav(ref, { onNext, onPrev, enabled })` | swipe a whole page sideways to the next / previous item (a mail app's message view): touch only, the page follows the finger, a quarter width or a flick moves on; ignores the screen edges (the phone's Back), boxes that scroll sideways, text fields and selected text; a pinch or a cancelled touch never moves on. Keep visible next / previous buttons too. Listeners in `utils/swipe.ts` `attachSwipeNav` (testable). Letter's read view (2026-12-27) |
+| `useLongPress(onPress, { ms, slop })` | long-press on touch and right-click with a mouse as one event (a message's menu) |
 
 ## 7. Utilities
 
@@ -538,7 +548,7 @@ the grounded answer so saved copies still show it; don't serve one user's ground
   throws `FetchError`. Sends only those fields plus `platform` (`'web'`/`'android'`), trimmed to `REPORT_LIMITS`
   (`content` 1200, `note` 300 chars) with control characters stripped. `REPORT_REASONS` lists the reasons.
 - `HUB_URL` (`https://mohitgoenka.com/apps/`), `HUB_LABEL`, `PRIVACY_URL`, `TERMS_URL` (mohitgoenka.com/terms), `COPYRIGHT`, `cx(...)`,
-  `safeGet/safeSet/safeRemove/readJson` (storage that never throws), `getSettings/setSettings`.
+  `safeGet/safeSet/safeRemove/readJson` (storage that never throws; readJson, useLocalStorage and useBackedUpState give the default for a value of another kind (`sameKind`) and keep a value they can't read aside under `<key>:unreadable` (`keepUnreadable`), and the key backup then fetches the old rows back instead of syncing the default as a deletion), `getSettings/setSettings`.
 
 ### `createLazySocket` (Socket.IO client: lazy, and lets go of the server when unused)
 ```ts

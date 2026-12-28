@@ -11,7 +11,6 @@ import { CopyIcon, DownloadIcon, EyeIcon, KeyIcon, LinkIcon, RefreshIcon, Unlink
 import { copyToClipboard } from '../utils/share';
 import { FetchError } from '../utils/fetchJson';
 import { formatKey, normalizeKey, normalizeLinkCode } from '../utils/backupProtocol';
-import type { Backup } from '../utils/backup';
 import { backupLabel } from '../utils/backupLabel';
 
 import { BackupMessageError } from './backupEntry';

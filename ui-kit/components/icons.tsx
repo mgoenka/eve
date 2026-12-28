@@ -153,6 +153,10 @@ export const ShuffleIcon = (p: P) => (<Svg {...p}><path d="m18 14 4 4-4 4" /><pa
 export const BellIcon = (p: P) => (<Svg {...p}><path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></Svg>);
 /** Send (lucide send) */
 export const SendIcon = (p: P) => (<Svg {...p}><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></Svg>);
+/** Mark unread / an email (lucide mail) */
+export const MailIcon = (p: P) => (<Svg {...p}><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></Svg>);
+/** Mark read / an opened email (lucide mail-open) */
+export const MailOpenIcon = (p: P) => (<Svg {...p}><path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z" /><path d="m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10" /></Svg>);
 /** Speak (lucide mic) */
 export const MicIcon = (p: P) => (<Svg {...p}><path d="M12 19v3" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><rect x="9" y="2" width="6" height="13" rx="3" /></Svg>);
 /** Stop (lucide square) */

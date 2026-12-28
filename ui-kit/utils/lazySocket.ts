@@ -43,7 +43,10 @@
  *    latest of each event without an ack (a timer tick or a game state sent every second: 60 of them otherwise), at
  *    most 32, and those go out after the app's own 'connect' handlers have asked for the room back, not before. On
  *    reconnect they used to flush first, counted against the server's flood limit ("Too many taps") and reached it
- *    from a socket that was not the host yet. Sends with an ack (a join) are all kept, in order.
+ *    from a socket that was not the host yet. Sends with an ack (a join) are all kept, in order. Round 13: one the
+ *    app sends again once the link is back (its rejoin re-sending the state) replaces the held copy (an older state
+ *    used to arrive after the fresh one), and one older than `offlineSendMaxAgeMs` (5 min) is dropped: a phone that
+ *    slept with a tap or a state in the buffer doesn't act on a game that moved on long ago.
  *  - Half-open links (liveLink.ts): a probe on connect, when the tab is shown or the network is back, and every
  *    `linkCheckMs` (default 5 s) while connected and visible; a link that answered before and doesn't answer within
  *    6 s is replaced (the app's 'connect' handler rejoins), instead of ~20 s of lost messages. Servers without the
@@ -83,6 +86,11 @@ export interface LazySocketOptions {
   linkAckMs?: number;
   /** First wait before loading socket.io-client again after it failed to load (default 2000 ms; doubles to 30 s). */
   loadRetryMs?: number;
+  /**
+   * An offline send without an ack older than this when the link is back is dropped (default 5 min, like a hidden
+   * tab's suspension, which drops everything): a tap or a state from a phone that slept for an hour is not news.
+   */
+  offlineSendMaxAgeMs?: number;
 }
 
 /** The wait before refused attempt `n` (0-based): base, 2×, 4×… capped at 30 s (never below base), ±25 %. */
@@ -159,20 +167,24 @@ export function createLazySocket<S>(
   let linkTimer: ReturnType<typeof setInterval> | undefined;
   let link: ReturnType<typeof createLinkCheck> | null = null;
   const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+  const maxAgeMs = opts.offlineSendMaxAgeMs ?? 5 * 60_000;
+  /** When each offline packet was sent (Date.now: a device that slept counts the time it slept). */
+  const sentAt = new WeakMap<object, number>();
   /** Offline sends without an ack, taken out of Socket.IO's buffer as the connection opens: sent after 'connect'. */
-  let held: unknown[][] = [];
+  let held: { data: unknown[]; at: number }[] = [];
   const holdBuffered = (s: RealSocket) => {
     if (!s.sendBuffer?.length) return;
     compactSendBuffer(s.sendBuffer);
     const keep: unknown[] = [];
+    const now = Date.now();
     for (const p of s.sendBuffer) {
       if (eventName(p) === null) keep.push(p);
-      else held.push((p as { data: unknown[] }).data);
+      else held.push({ data: (p as { data: unknown[] }).data, at: sentAt.get(p as object) ?? now });
     }
     s.sendBuffer.splice(0, s.sendBuffer.length, ...keep);
     // A connection that opened and was refused, then opened again: still the latest of each event.
-    const byName = new Map<string, unknown[]>();
-    for (const d of held) { byName.delete(d[0] as string); byName.set(d[0] as string, d); }
+    const byName = new Map<string, { data: unknown[]; at: number }>();
+    for (const h of held) { byName.delete(h.data[0] as string); byName.set(h.data[0] as string, h); }
     held = [...byName.values()].slice(-OFFLINE_KEEP);
   };
   const sendHeld = () => {
@@ -182,7 +194,8 @@ export function createLazySocket<S>(
     // After every 'connect' listener (the app's rejoin goes first): this listener was added before the app's.
     setTimeout(() => {
       if (!real?.connected) { held = [...h, ...held]; return; }
-      for (const d of h) real.emit(...(d as [string, ...unknown[]]));
+      const now = Date.now();
+      for (const x of h) if (now - x.at <= maxAgeMs) real.emit(...(x.data as [string, ...unknown[]]));
     }, 0);
   };
 
@@ -369,8 +382,12 @@ export function createLazySocket<S>(
     once(ev: string, fn: Listener) { run((s) => s.once(ev, fn), { kind: 'on', ev, fn }); return api; },
     emit(ev: string, ...args: unknown[]) {
       run((s) => {
+        // Sent on a live link (the app's rejoin re-sending its state): a held offline copy of the same event is older.
+        if (s.connected && held.length && typeof args[args.length - 1] !== 'function') held = held.filter((h) => h.data[0] !== ev);
         s.emit(ev, ...args);
-        if (s.sendBuffer && s.sendBuffer.length > 1) compactSendBuffer(s.sendBuffer);
+        const b = s.sendBuffer;
+        if (b?.length) { const p = b[b.length - 1]; if (p && typeof p === 'object' && !sentAt.has(p)) sentAt.set(p, Date.now()); }
+        if (b && b.length > 1) compactSendBuffer(b);
       });
       return api;
     },

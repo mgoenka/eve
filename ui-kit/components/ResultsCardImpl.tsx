@@ -1,7 +1,6 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 // ResultsCard's body (the live canvas card). Loaded lazily by components/ResultsCard.tsx with the card painter.
 import { useEffect, useRef, useState } from 'react';
-import type { ScoreCardData, ScoreCardFormat, ScoreCardPlayer } from '../utils/scoreCard';
 import { SCORE_CARD_SIZES, scoreCardAccent, scoreText, scoreVideoDuration } from '../utils/scoreCard';
 import { drawScoreCard, scoreCardRowBoxes } from '../utils/scoreCardDraw';
 import { cx } from '../utils/cx';

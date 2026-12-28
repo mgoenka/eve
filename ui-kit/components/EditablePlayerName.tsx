@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
+import { isImeEnter } from '../utils/keyShortcut';
 import { Modal } from './Modal';
 import { Button } from './Button';
 import { cleanPlayerName } from '../utils/names';
@@ -137,7 +138,7 @@ export function EditablePlayerName({
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => { setDraft(e.target.value); setError(''); }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); save(); }
+              if (e.key === 'Enter' && !isImeEnter(e)) { e.preventDefault(); save(); } // an IME's Enter picks the word (राहुल), it isn't Save
             }}
             className="h-11 w-full rounded-mg border border-mg-border bg-mg-surface px-3 text-base text-mg-text focus:border-mg-gold focus:outline-none"
           />

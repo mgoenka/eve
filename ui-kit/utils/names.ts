@@ -109,13 +109,50 @@ export function makeRoomCode(themeWords: readonly string[] = [], digits = 2): st
 export const displayRoomName = (code: string): string => capFirst(String(code ?? ''));
 
 /**
- * Invisible characters a name never needs: zero-width spaces / joiners used as padding (U+200B, U+200C, U+2060,
- * U+FEFF), bidi overrides that flip how the rest of a screen reads (U+202A–U+202E, U+2066–U+2069), and control
+ * Invisible characters a name never needs: zero-width spaces used as padding (U+200B, U+2060, U+FEFF), bidi overrides that flip how the rest of a screen reads (U+202A–U+202E, U+2066–U+2069), and control
  * characters; direction marks (U+200E, U+200F, U+061C) that made "Asha" and "Asha‎" two seats; and blanks that look
  * like nothing (soft hyphen U+00AD, U+180E, Hangul fillers U+115F/U+1160/U+3164/U+FFA0, braille blank U+2800), which
- * gave a seat with an empty-looking name. The emoji joiner U+200D stays ("👨‍👩‍👧").
+ * gave a seat with an empty-looking name. The joiners (U+200D ZWJ, U+200C ZWNJ) are JOINERS below.
  */
-const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2060\u2800\u3164\uffa0\ufeff\u202a-\u202e\u2066-\u2069]/g;
+const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2060\u2800\u3164\uffa0\ufeff\u202a-\u202e\u2066-\u2069]/g;
+/**
+ * The zero-width joiner U+200D and non-joiner U+200C: part of the name between two characters of a script that uses
+ * them (an emoji family "👨‍👩‍👧", Devanagari half forms "क्‍ष", Persian "می‌خواهم", Hindi "क्‌ष"), padding anywhere else:
+ * at either end, next to a space, a digit, punctuation or a Latin letter ("Bo\u200db" is "Bob"), or doubled.
+ */
+const JOINERS = /[\u200c\u200d]+/g;
+const NOT_JOINABLE = /[\p{Script=Latin}\p{N}\p{P}\p{Z}\s]/u;
+function cleanJoiners(text: string): string {
+  return text.replace(JOINERS, (run, at: number, all: string) => {
+    const before = all.slice(0, at);
+    const prev = before ? Array.from(before).pop()! : '';
+    const next = Array.from(all.slice(at + run.length))[0] ?? '';
+    return prev && next && !NOT_JOINABLE.test(prev) && !NOT_JOINABLE.test(next) ? run[0]! : '';
+  });
+}
+
+type SegmenterCtor = new (l?: string, o?: { granularity: 'grapheme' }) => { segment(t: string): Iterable<{ segment: string }> };
+let segmenter: { segment(t: string): Iterable<{ segment: string }> } | null | undefined;
+
+/**
+ * `text` as the characters a person sees (grapheme clusters, Intl.Segmenter): "दादी माँ" is दा, दी, " ", मा, ँ…
+ * kept with their vowel signs, an emoji family is one. Without Intl.Segmenter (old WebViews), code points (never half
+ * an emoji). Cut and count text with this, not .slice / Array.from: those leave a lone vowel sign or virama.
+ */
+export function graphemes(text: string): string[] {
+  if (segmenter === undefined) {
+    const Seg = (Intl as { Segmenter?: SegmenterCtor }).Segmenter;
+    try { segmenter = Seg ? new Seg(undefined, { granularity: 'grapheme' }) : null; } catch { segmenter = null; }
+  }
+  return segmenter ? Array.from(segmenter.segment(text), (x) => x.segment) : Array.from(text);
+}
+
+/** At most `max` whole characters of `text` (graphemes), with `ellipsis` when it was cut: "राहुल शर्मा", 4 → "राहुल…" style. */
+export function truncateText(text: string, max: number, ellipsis = '…'): string {
+  const g = graphemes(String(text ?? ''));
+  if (g.length <= max) return g.join('');
+  return g.slice(0, Math.max(0, max)).join('').trimEnd() + ellipsis;
+}
 
 /**
  * The longest start of `text` that fits in `max` UTF-16 units (what inputs' maxLength and the servers count) without
@@ -124,19 +161,23 @@ const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u20
  */
 export function fitLength(text: string, max: number): string {
   if (text.length <= max) return text;
-  const Seg = (Intl as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment(t: string): Iterable<{ segment: string }> } }).Segmenter;
-  const parts: Iterable<string> = Seg ? Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(text), (x) => x.segment) : Array.from(text);
   let out = '';
-  for (const p of parts) {
+  for (const p of graphemes(text)) {
     if (out.length + p.length > max) break;
     out += p;
   }
   return out;
 }
 
-/** A typed player name ready to save: invisible characters dropped, spaces collapsed and trimmed, capped (never mid-emoji), first letter a capital. */
+/**
+ * A typed player name ready to save: one Unicode form (NFC: "क़" typed as one key or as क + ़ is the same name),
+ * invisible characters dropped, joiners kept only inside a word that needs them (see JOINERS), spaces collapsed and
+ * trimmed, capped (never mid-emoji or mid-letter), first letter a capital. Servers can import this file (no imports):
+ * the same cleaning on both sides.
+ */
 export function cleanPlayerName(raw: unknown, maxLength = 24): string {
-  return capFirst(fitLength(String(raw ?? '').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim(), maxLength).trimEnd());
+  const text = cleanJoiners(String(raw ?? '').normalize('NFC').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim());
+  return capFirst(cleanJoiners(fitLength(text, maxLength).trimEnd()));
 }
 
 /** The first item whose name matches (case-insensitive), or undefined. */
@@ -145,4 +186,14 @@ export function findByName<T>(items: Iterable<T>, name: unknown, get: (item: T) 
   if (!k) return undefined;
   for (const it of items) if (nameKey(get(it)) === k) return it;
   return undefined;
+}
+
+/**
+ * True when letter-spacing (tracking-*) suits this text: only letters that stand apart (Latin, Greek, Cyrillic),
+ * digits, emoji. Spacing pulls apart the joined letters of Devanagari and other Indic scripts, Arabic or Thai ("राहुल"
+ * showed as "रा हु ल" under Trivio's player chips' tracking), so show those with normal spacing:
+ * `className={spacingSafe(name) ? 'tracking-wide' : ''}`. (Trivio's utils/string.ts copy can switch to this.)
+ */
+export function spacingSafe(text: string): boolean {
+  return /^[\P{L}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]*$/u.test(String(text ?? ''));
 }

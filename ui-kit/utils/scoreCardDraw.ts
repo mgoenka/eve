@@ -4,6 +4,8 @@
  * only needs the score text or the accent never downloads it: ResultsCard and the share sheets load it lazily.
  */
 import { encode } from '../vendor/uqr.js';
+import { graphemes } from './names';
+import { ellipsizeToWidth } from './canvasText';
 import { placeMark, placesOf } from './places';
 import { SCORE_CARD_SIZES, ctaText, isHex, scoreCardAccent, scoreUnit, scoreVideoDuration, scoreVideoMimeType, showsPlayFooter } from './scoreCard';
 import type { ScoreCardData, ScoreCardFormat, ScoreCardStat } from './scoreCard';
@@ -44,16 +46,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, 
   return s;
 }
 
-/**
- * `text` cut to fit `maxWidth` with "…". Whole characters come off, never half an emoji (a lone surrogate draws as
- * "�" on the shared card). Exported for tests.
- */
-export function ellipsize(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  const chars = Array.from(text);
-  while (chars.length > 1 && ctx.measureText(chars.join('') + '\u2026').width > maxWidth) chars.pop();
-  return chars.join('').trimEnd() + '\u2026';
-}
+/** `text` cut to fit `maxWidth` with "…", by whole characters (utils/canvasText.ts). Exported for tests. */
+export const ellipsize = (ctx: Pick<CanvasRenderingContext2D, 'measureText'>, text: string, maxWidth: number): string => ellipsizeToWidth(ctx, text, maxWidth);
 
 /** Smallest font for a stat tile's name ("MOST PATTERNS" → "Grandma Jo"): below this it read as a speck on a phone. */
 const WHO_MIN = { post: 24, story: 26 } as const;
@@ -74,7 +68,7 @@ function statTileWidth(i: number, count: number, rows: number, W: number, pad: n
  */
 export function whoLines(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, text: string, maxWidth: number): string[] {
   if (ctx.measureText(text).width <= maxWidth) return [text];
-  const chars = Array.from(text);
+  const chars = graphemes(text); // whole characters: a Devanagari vowel sign stays on its letter
   let cut = 0;
   for (let i = 1; i <= chars.length; i++) {
     if (ctx.measureText(chars.slice(0, i).join('').trimEnd()).width > maxWidth) break;

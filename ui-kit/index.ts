@@ -16,6 +16,8 @@ export { EditablePlayerName } from './components/EditablePlayerName';
 export { RankBadge } from './components/RankBadge';
 export { MEDALS, placeLabel, placeMark, placesOf, placeText } from './utils/places';
 export { EditableNumber } from './components/EditableNumber';
+export { asciiDigits, parseTypedNumber } from './utils/typedNumber';
+export { ellipsizeToWidth } from './utils/canvasText';
 export type { EditablePlayerNameProps, PlayerColorOption } from './components/EditablePlayerName';
 export { GameHero } from './components/GameHero';
 export { AppMark } from './components/AppMark';
@@ -31,6 +33,8 @@ export { Modal } from './components/Modal';
 export type { ModalProps } from './components/Modal';
 export { ConfirmDialog, useConfirm } from './components/ConfirmDialog';
 export { ActionMenu } from './components/ActionMenu';
+export { SwipeRow, swipeOffset, swipeThreshold } from './components/SwipeRow';
+export type { SwipeAction, SwipeRowProps } from './components/SwipeRow';
 export type { ActionMenuItem, ActionMenuProps } from './components/ActionMenu';
 export type { ConfirmDialogProps, ConfirmOptions } from './components/ConfirmDialog';
 export { ToastProvider, useToast } from './components/Toast';
@@ -127,6 +131,8 @@ export type { DailyStreak } from './utils/daily';
 export type { UseBackedUpStateOptions } from './hooks/useBackedUpState';
 export { useMediaQuery, useIsPhone } from './hooks/useMediaQuery';
 export { useLongPress } from './hooks/useLongPress';
+export { useSwipeNav } from './hooks/useSwipeNav';
+export type { SwipeNavOptions } from './hooks/useSwipeNav';
 export type { LongPressOptions } from './hooks/useLongPress';
 export { useReducedMotion, prefersReducedMotion, scrollBehavior, scrollToTop } from './hooks/useReducedMotion';
 export { useOnline } from './hooks/useOnline';
@@ -135,7 +141,7 @@ export { useLocalAi } from './hooks/useLocalAi';
 export { useSettings } from './hooks/useSettings';
 export { useInstallPrompt, promptInstall } from './hooks/useInstallPrompt';
 export { useKeyShortcut } from './hooks/useKeyShortcut';
-export { createKeyShortcut, isBackKey } from './utils/keyShortcut';
+export { createKeyShortcut, isBackKey, isImeEnter } from './utils/keyShortcut';
 export type { KeyShortcutOptions, ShortcutKey } from './utils/keyShortcut';
 export type { InstallPromptState } from './hooks/useInstallPrompt';
 
@@ -175,7 +181,7 @@ export { createRoomSocket, type RoomSocket, type RoomSocketLike, type RoomSocket
 // Side effect: automated browsers tag their requests so AI routes answer with free fixtures.
 export { isAutomatedBrowser, AI_TEST_HEADER } from './utils/testMode';
 export type { LazySocketOptions } from './utils/lazySocket';
-export { safeGet, safeSet, safeRemove, readJson, onStoredKeyChange } from './utils/storage';
+export { safeGet, safeSet, safeRemove, readJson, sameKind, onStoredKeyChange, keepUnreadable, takeUnreadable, UNREADABLE_SUFFIX } from './utils/storage';
 export { parkGame, parkedGame, resumeParkedGame, dropParkedGame, PARKED_GAME_MAX_AGE, type ParkedGame } from './utils/parkedGame';
 export { isNativeApp, nativePlatform, goToHub, NATIVE_UA_TOKEN, isTvDevice, applyTvClass, installDpadNav } from './utils/native';
 export {
@@ -199,7 +205,7 @@ export {
 export type { MGNativeShell, MGNativeShellNotifications, NativeScanResult, NativePermission, NativeDailyReminder, NotificationOpenDetail } from './utils/nativeShell';
 export { parseJoinCode, roomJoinUrl, JOIN_NETWORK_HINT, JOIN_NEARBY_HINT, JOIN_OFFLINE_HINT } from './utils/joinCode';
 export type { ParseJoinCodeOptions } from './utils/joinCode';
-export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, fitLength, findByName, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
+export { nameKey, sameName, capFirst, capTyped, displayRoomName, cleanPlayerName, fitLength, graphemes, truncateText, findByName, spacingSafe, roomCodeKey, makeRoomCode, ROOM_CODE_MAX, ROOM_WORDS_SHARED } from './utils/names';
 export { useBackButton, handleBack as backButtonPress, topLayer, releaseBackEntry } from './hooks/useBackButton';
 export type { BackButtonOptions } from './hooks/useBackButton';
 export { useCapTyped } from './hooks/useCapTyped';

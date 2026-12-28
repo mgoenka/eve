@@ -5,7 +5,7 @@
  * This device only (never synced by the backup), newest first, at most 10. Names are case-insensitive: codes go
  * through roomCodeKey ("Comet 42" is comet42).
  */
-import { roomCodeKey } from './names';
+import { graphemes, roomCodeKey } from './names';
 import { readJson, safeSet } from './storage';
 
 export interface RecentRoom {
@@ -24,7 +24,7 @@ const APP_RE = /^[a-z][a-z0-9-]{0,30}$/;
 const LABEL_MAX = 40;
 
 const keyOf = (appId: string): string | null => (APP_RE.test(appId) ? `mg:recent-rooms:${appId}` : null);
-const cleanLabel = (v: unknown): string => (typeof v === 'string' ? Array.from(v.replace(/[\u0000-\u001f\u007f<>]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, LABEL_MAX).join('').trim() : ''); // whole characters, as the server's label
+const cleanLabel = (v: unknown): string => (typeof v === 'string' ? graphemes(v.replace(/[\u0000-\u001f\u007f<>]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, LABEL_MAX).join('').trim() : ''); // whole characters, as the server's label
 
 function load(appId: string, now: number): RecentRoom[] {
   const key = keyOf(appId);

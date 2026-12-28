@@ -1,11 +1,12 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { safeGet, safeRemove, safeSet } from '../utils/storage';
+import { keepUnreadable, safeGet, safeRemove, safeSet, sameKind } from '../utils/storage';
 
 export interface UseLocalStorageOptions<T> {
   /** Bump when the stored shape changes; old versions are ignored (and removed). Default 1. */
   version?: number;
-  /** Optional guard: return false to discard a stored value that doesn't look right. */
+  /** Optional guard: return false to discard a stored value that doesn't look right. Without one, a value of another
+   * kind than the initial one (null, a number where a list was: see sameKind) gives the initial value. */
   validate?: (value: unknown) => value is T;
 }
 
@@ -30,11 +31,12 @@ export function useLocalStorage<T>(
     try {
       const parsed: unknown = JSON.parse(raw);
       const v = validateRef.current;
-      if (v && !v(parsed)) return fallback;
-      return parsed as T;
+      if (v ? v(parsed) : sameKind(parsed, fallback)) return parsed as T;
     } catch {
-      return fallback;
+      /* below */
     }
+    keepUnreadable(fullKey, raw); // kept aside before the default is written over it
+    return fallback;
     // initialValue intentionally not a dependency (like useState)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullKey]);

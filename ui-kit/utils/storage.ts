@@ -22,14 +22,57 @@ export function safeRemove(key: string, store: 'local' | 'session' = 'local'): v
     /* ignore */
   }
 }
-export function readJson<T>(key: string, fallback: T, store: 'local' | 'session' = 'local'): T {
+/**
+ * `value` is the same kind as `like`: both arrays, both plain objects (not null), or the same typeof. A `like` of
+ * null / undefined accepts anything. The guard for saved data with no validator of its own: a half-written,
+ * hand-edited or other app's value ("null", a number where a list was) gives the default instead of a crash later.
+ */
+export function sameKind(value: unknown, like: unknown): boolean {
+  if (like === null || like === undefined) return true;
+  if (value === null || value === undefined) return false;
+  if (Array.isArray(like)) return Array.isArray(value);
+  if (typeof like === 'object') return typeof value === 'object' && !Array.isArray(value);
+  return typeof value === typeof like;
+}
+
+/** Where keepUnreadable puts a saved value that could not be read: `${key}${UNREADABLE_SUFFIX}`. */
+export const UNREADABLE_SUFFIX = ':unreadable';
+const unreadableNow = new Set<string>();
+/**
+ * A saved value under `key` could not be read (it doesn't parse, or is another kind / shape than expected): keep the
+ * raw text aside under `${key}:unreadable` (once: the first bad copy is never overwritten; empty values like "null"
+ * and "[]" are not kept) before the app writes its default over it, and tell the kit's backup (takeUnreadable) that
+ * the next value written here is a default, not the person emptying it. readJson, useLocalStorage and
+ * useBackedUpState call it; an app's own JSON.parse of saved data can too. Never throws.
+ */
+export function keepUnreadable(key: string, raw: string, store: 'local' | 'session' = 'local'): void {
+  if (key.endsWith(UNREADABLE_SUFFIX)) return;
+  if (store === 'local') unreadableNow.add(key);
+  if (/^\s*(?:null|undefined|\[\s*\]|\{\s*\}|""|)\s*$/.test(raw)) return;
+  if (safeGet(key + UNREADABLE_SUFFIX, store) == null) safeSet(key + UNREADABLE_SUFFIX, raw, store);
+}
+/** keepUnreadable ran for localStorage `key` on this page since the last call (the backup's guard; clears it). */
+export function takeUnreadable(key: string): boolean {
+  return unreadableNow.delete(key);
+}
+
+/**
+ * The JSON saved under `key`, else `fallback`: also when it doesn't parse, or when it is a different kind than the
+ * fallback (null, or a number / string / array where the fallback is an object, see sameKind). `validate` checks the
+ * shape further (return false to get the fallback). A value that can't be read is kept aside (keepUnreadable). Never
+ * throws.
+ */
+export function readJson<T>(key: string, fallback: T, store: 'local' | 'session' = 'local', validate?: (value: unknown) => boolean): T {
   const raw = safeGet(key, store);
   if (raw == null) return fallback;
   try {
-    return JSON.parse(raw) as T;
+    const v: unknown = JSON.parse(raw);
+    if (sameKind(v, fallback) && (!validate || validate(v))) return v as T;
   } catch {
-    return fallback;
+    /* below */
   }
+  keepUnreadable(key, raw, store);
+  return fallback;
 }
 
 /**

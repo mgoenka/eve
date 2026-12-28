@@ -1,5 +1,6 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import type { ScoreCardData } from './scoreCard';
+import { fitLength } from './names';
 
 /**
  * Mohit's Scorer collects finished games from the other apps: when a results card shows a player named
@@ -26,7 +27,7 @@ export function reportToScorer(data: ScoreCardData): void {
       url: data.url,
       emoji: data.emoji,
       headline: data.headline,
-      players: (data.players ?? []).slice(0, 16).map((p) => ({ name: String(p.name).slice(0, 40), score: p.score, winner: !!p.winner, ai: !!p.ai })),
+      players: (data.players ?? []).slice(0, 16).map((p) => ({ name: fitLength(String(p.name), 40), score: p.score, winner: !!p.winner, ai: !!p.ai })),
     });
     // No client time: Scorer stamps the result itself when it arrives.
     if (sent.has(body)) return;

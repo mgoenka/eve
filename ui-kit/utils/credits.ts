@@ -388,6 +388,13 @@ export interface AiFetchJsonOptions extends FetchJsonOptions {
    * (unless onWait is given) and only the last busy answer shows the usual busy toast.
    */
   busyRetry?: boolean | Omit<BusyRetryOptions, 'signal'> | undefined;
+  /**
+   * An 'action' sent again with the same url, method, headers and body while the first is still running and less
+   * than 2 s after it (a double tap, a handler that ran twice) shares the first one's answer instead of a second AI
+   * call and a second charge (round 13: Gemini's price doubles on 2027-01-01). Default true for 'action', never for
+   * 'background' / 'core' (a prefetch may want two answers to one prompt). false: always a new call.
+   */
+  dedupe?: boolean | undefined;
 }
 
 /**
@@ -509,13 +516,58 @@ export const updateAppText = (platform: 'android' | 'ios' | null = nativePlatfor
 /** The cost toast: "✨ 1 Spark used", "✨ 12 Sparks used". */
 export const sparksUsedText = (used: number) => `✨ ${used.toLocaleString('en-US')} Spark${used === 1 ? '' : 's'} used`;
 
+/** Same-action window for aiFetchJson's double-tap sharing (ms). */
+export const AI_DOUBLE_TAP_MS = 2000;
+const inFlight = new Map<string, { p: Promise<unknown>; at: number }>();
+
+const plainBody = (b: unknown): boolean =>
+  b === undefined || b === null || typeof b === 'string' || typeof b === 'number' || typeof b === 'boolean' || Array.isArray(b) || Object.prototype.toString.call(b) === '[object Object]';
+
+/** What makes two aiFetchJson calls the same action, or null when they can't be shared (not an action, a file body…). */
+export function aiDedupeKey(url: string, options: AiFetchJsonOptions = {}): string | null {
+  if ((options.ai ?? 'action') !== 'action' || options.dedupe === false || !plainBody(options.body)) return null;
+  try {
+    const h = [...new Headers(options.headers as HeadersInit | undefined).entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+    return JSON.stringify([String(options.method ?? 'GET').toUpperCase(), url, h, typeof options.body === 'string' ? options.body : options.body ?? null]);
+  } catch {
+    return null; // a body that doesn't serialise: fetchJson reports it
+  }
+}
+
+const copyOf = <T,>(v: T): T => {
+  try { return typeof structuredClone === 'function' ? structuredClone(v) : v; } catch { return v; }
+};
+
 /**
  * fetchJson for AI endpoints: adds the wallet headers, keeps the balance chip current, and opens the
  * "Get AI credits" sheet on HTTP 402 (then rethrows, so the caller just stops its spinner).
  * When credits are off (the website today) it is exactly fetchJson.
  */
 export async function aiFetchJson<T = unknown>(url: string, options: AiFetchJsonOptions = {}): Promise<T> {
-  const { busyRetry, ...rest } = options;
+  const key = aiDedupeKey(url, options);
+  if (!key) return aiFetchJsonOnce<T>(url, options);
+  const now = Date.now();
+  const first = inFlight.get(key);
+  if (first && now - first.at < AI_DOUBLE_TAP_MS && !options.signal?.aborted) {
+    try {
+      // Its own copy: one caller changing the answer doesn't change the other's.
+      return copyOf((await first.p) as T);
+    } catch (err) {
+      // The first caller cancelled its own request: this one still wants an answer.
+      if (!(err instanceof FetchError && err.kind === 'aborted') || options.signal?.aborted) throw err;
+      return aiFetchJsonOnce<T>(url, options);
+    }
+  }
+  const p = aiFetchJsonOnce<T>(url, options);
+  const entry = { p: p as Promise<unknown>, at: now };
+  inFlight.set(key, entry);
+  const done = () => { if (inFlight.get(key) === entry) inFlight.delete(key); };
+  p.then(done, done);
+  return p;
+}
+
+async function aiFetchJsonOnce<T = unknown>(url: string, options: AiFetchJsonOptions): Promise<T> {
+  const { busyRetry, dedupe: _dedupe, ...rest } = options;
   if (!busyRetry) return aiFetchOnce<T>(url, rest);
   const { ai = 'action', creditsSheet = ai === 'action', toastOnBusy = creditsSheet && ai === 'action' } = rest;
   const retry = busyRetry === true ? {} : busyRetry;
@@ -539,7 +591,7 @@ export async function aiFetchJson<T = unknown>(url: string, options: AiFetchJson
 }
 
 async function aiFetchOnce<T = unknown>(url: string, options: AiFetchJsonOptions = {}): Promise<T> {
-  const { ai = 'action', creditsSheet = ai === 'action', toastOnBusy = creditsSheet && ai === 'action', retryAfterPurchase = true, ...fetchOptions } = options;
+  const { dedupe: _d, ai = 'action', creditsSheet = ai === 'action', toastOnBusy = creditsSheet && ai === 'action', retryAfterPurchase = true, ...fetchOptions } = options;
   let retryHeader: string | null = null;
   const userHook = fetchOptions.onResponse;
   const metered = creditsEnabled();

@@ -21,6 +21,9 @@ export interface MgKitOptions {
   kitPure?: boolean;
   /** Anonymous usage counts (mg-pulse.js). false turns it off; endpoint sends beacons elsewhere. Default on. */
   pulse?: boolean | { endpoint?: string };
+  /** mg-boot.js: a start-up error before the app mounts shows "Something went wrong" with Reload (and Reset saved data
+   *  for resetKeys, never keepKeys: the same lists as the app's ErrorBoundary) instead of the splash forever. Default on. */
+  boot?: false | { resetKeys?: string[]; keepKeys?: string[] };
   /** JSON-LD from index.html's tags, plus robots.txt / sitemap.xml when public/ has none. false turns it off. */
   seo?: false | MgSeoOptions;
   /** Brotli-11 copies of the hashed build files in dist/.br/ (served by server-kit/seo precompressedAssets). Default true. */

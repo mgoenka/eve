@@ -1,6 +1,6 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onStoredKeyChange, safeGet, safeRemove, safeSet } from '../utils/storage';
+import { keepUnreadable, onStoredKeyChange, safeGet, safeRemove, safeSet, sameKind } from '../utils/storage';
 
 export interface UseBackedUpStateOptions<T> {
   /** Return false to ignore a stored value that doesn't look right (the initial value is used). */
@@ -32,10 +32,13 @@ export function useBackedUpState<T>(
     try {
       const v: unknown = JSON.parse(raw);
       const ok = validateRef.current;
-      return ok && !ok(v) ? fallback() : (v as T);
+      const d = fallback();
+      if (ok ? ok(v) : sameKind(v, d)) return v as T; // no validator: another kind than the default (see sameKind) is the default
     } catch {
-      return fallback();
+      /* below */
     }
+    keepUnreadable(key, raw); // kept aside before the default is written over it
+    return fallback();
   };
 
   const [value, setValue] = useState<T>(() => parse(safeGet(key)));

@@ -1,6 +1,6 @@
 /* generated from app-platform/ui-kit — edit there and re-sync. */
 import { FetchError, fetchJson } from './fetchJson';
-import { RESET_SAVED_DATA_EVENT, matchesKeyPattern, safeGet, safeRemove, safeSet, type ResetSavedDataDetail } from './storage';
+import { RESET_SAVED_DATA_EVENT, keepUnreadable, matchesKeyPattern, safeGet, safeRemove, safeSet, takeUnreadable, type ResetSavedDataDetail } from './storage';
 import { showToast } from './toastBus';
 import { KEY_ALPHABET, KEY_LENGTH, LIMITS, cleanFamilyRecord, cleanRecord, mergeFamily, normalizeKey, normalizeLinkCode, parseBackupFile, planFamily, randomCode, type BackupFile, type FamilyRecord, type SyncRecord, type SyncResponse } from './backupProtocol';
 import { nativeShell } from './nativeShell';
@@ -1514,6 +1514,17 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
   const bgDeleted = new Map<string, string>();
   const bgWhole = new Map<string, { prev: string; raw: string; base: string | null }>();
   const saveSeen = () => safeSet(seenKey, JSON.stringify(seen));
+  // Keys whose saved value could not be read on this page (this scan, or keepUnreadable from the app's read): the
+  // next value there is the app's default written over it, not the person emptying it. Its items / whole value are
+  // then fetched back from the cloud (dropLocal) instead of being deleted everywhere; once per key per page load.
+  const broken = new Set<string>();
+  const restored = new Set<string>();
+  const looksEmpty = (raw: string) => /^\s*(?:null|\[\s*\]|\{\s*\}|""|)\s*$/.test(raw);
+  const restore: string[] = [];
+  const wasUnreadable = (key: string) => {
+    const a = broken.delete(key);
+    return takeUnreadable(key) || a; // both cleared
+  };
 
   // Plain keys are named by their slug (unchanged for every key in use: all short and distinct); a key whose slug is
   // cut short or matches another key's (`a:b` and `a-b`) gets a hash in its name so the two never share a record.
@@ -1523,6 +1534,9 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
     spec.key.length <= 40 && slugCount.get(slug(spec.key)) === 1 ? `k_${slug(spec.key)}`.padEnd(6, '_') : `k_${slug(spec.key).slice(0, 30)}_${hashString(spec.key)}`;
   const itemRecId = (spec: BackupKeySpec, id: string) => `i_${hashString(spec.key).slice(0, 8)}_${hashString(id)}`;
   const isItems = (s: BackupKeySpec) => !!s.itemId || !!s.map;
+  const parses = (raw: string) => {
+    try { JSON.parse(raw); return true; } catch { return false; }
+  };
 
   const itemsOf = (spec: BackupKeySpec, raw: string | null): Map<string, { item: unknown; pos: number; name?: string }> | null => {
     const out = new Map<string, { item: unknown; pos: number; name?: string }>();
@@ -1536,7 +1550,14 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
     if (spec.itemId) {
       if (!Array.isArray(v)) return null;
       v.forEach((item, pos) => {
-        const id = spec.itemId!(item);
+        // A null / damaged row (Settlers' settlers:saved:v1 held a null and its itemId threw: the splash never went)
+        // is skipped, never backed up, and never stops the rest.
+        let id: unknown;
+        try {
+          id = item === null || item === undefined ? undefined : spec.itemId!(item);
+        } catch {
+          return;
+        }
         if (id === undefined || id === null || id === '') return;
         out.set(itemRecId(spec, String(id)), { item, pos });
       });
@@ -1566,6 +1587,21 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
       lastRaw.set(spec.key, raw);
       if (!isItems(spec)) {
         const id = wholeId(spec);
+        if (raw != null && /^\s*[[{]/.test(raw) && !parses(raw)) {
+          // Half-written / damaged JSON: never back it up over the good copy.
+          broken.add(spec.key);
+          keepUnreadable(spec.key, raw);
+          continue;
+        }
+        const wasBroken = wasUnreadable(spec.key);
+        if (wasBroken && (raw == null || looksEmpty(raw)) && seen[id] && !restored.has(spec.key)) {
+          restored.add(spec.key);
+          delete seen[id];
+          lastRaw.delete(spec.key);
+          restore.push(id);
+          changed = true;
+          continue;
+        }
         const bg = bgWhole.get(spec.key);
         if (bg && (raw == null ? '' : hashString(raw)) === bg.prev) {
           // The app wrote back the value it had before a background change: keep the newer one.
@@ -1593,8 +1629,24 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
         continue;
       }
       let items = itemsOf(spec, raw);
-      if (!items) continue; // not the shape we expect: leave it alone
+      if (!items) {
+        // Not the shape we expect: leave it alone (and keep it aside before the app writes its default over it).
+        broken.add(spec.key);
+        if (raw != null) keepUnreadable(spec.key, raw);
+        continue;
+      }
       const prefix = itemRecId(spec, '').slice(0, 11);
+      if ((wasUnreadable(spec.key)) && !restored.has(spec.key)) {
+        const gone = Object.keys(seen).filter((rid) => rid.startsWith(prefix) && !items!.has(rid));
+        if (gone.length) {
+          // The app's default (or a few new rows) over a list it couldn't read: bring the old rows back, never
+          // tombstone them on every device.
+          restored.add(spec.key);
+          for (const rid of gone) delete seen[rid];
+          restore.push(...gone);
+          changed = true;
+        }
+      }
       if (!spec.live && (bgAdded.size || bgDeleted.size)) {
         // Repair a write from an old in-memory copy (see BackupKeySpec.live).
         let fixed = false;
@@ -1663,6 +1715,7 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
       }
     }
     if (changed) saveSeen();
+    if (restore.length) backup.dropLocal(restore.splice(0));
   }
 
   /** Data for a record, read from localStorage at push / export time. */
@@ -1724,7 +1777,12 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
     }
     for (const [key, recs] of byKey) {
       const spec = specs.find((s) => s.key === key)!;
-      const cur = itemsOf(spec, safeGet(key)) ?? new Map();
+      const curRaw = safeGet(key);
+      const cur = itemsOf(spec, curRaw) ?? new Map();
+      if (curRaw != null && !itemsOf(spec, curRaw)) {
+        keepUnreadable(key, curRaw); // kept aside; what lands now is the cloud's good copy, not a default
+        wasUnreadable(key);
+      }
       const rows = new Map([...cur].map(([id, it]) => [id, { ...it, at: backup.get(id)?.updatedAt ?? 0 }]));
       const bg = why === 'sync' && !spec.live;
       for (const r of recs) {
@@ -1784,6 +1842,9 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
   // only, and stop scanning. Before: the next scan saw the erased keys gone and pushed their deletion everywhere.
   const offReset = backup.onReset((patterns) => {
     clearInterval(timer);
+    forgetKeys(patterns);
+  });
+  function forgetKeys(patterns: readonly string[] | undefined) {
     const ids: string[] = [];
     for (const spec of specs) {
       if (!matchesKeyPattern(spec.key, patterns)) continue;
@@ -1798,7 +1859,22 @@ export function backupKeys(backup: Backup, options: BackupKeysOptions): { scan: 
     for (const id of ids) delete seen[id];
     saveSeen();
     backup.dropLocal(ids);
-  });
+  }
+  // mg-boot.js's "Reset saved data" (a start-up error before the app mounted, so no reset event was heard): the
+  // keys it erased, forgotten here the same way before the first scan could push their deletion everywhere.
+  const bootReset = safeGet('mg:boot-reset', 'session');
+  if (bootReset != null) {
+    safeRemove('mg:boot-reset', 'session');
+    try {
+      const erased = JSON.parse(bootReset) as unknown;
+      if (Array.isArray(erased)) {
+        const keys = erased.filter((k): k is string => typeof k === 'string');
+        if (keys.length) forgetKeys(keys);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
   const offBefore = backup.beforeSync(scan);
   const offApplied = backup.onApplied(applyRemote);
   scan();

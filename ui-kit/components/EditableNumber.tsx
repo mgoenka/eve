@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { cx } from '../utils/cx';
+import { isImeEnter } from '../utils/keyShortcut';
 import { createNumberDraft, draftOwnsEscape, parseTypedNumber } from '../utils/typedNumber';
 
 /**
@@ -55,7 +56,7 @@ export function EditableNumber({
     if (v !== null && v !== value) onChange(v);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') { e.preventDefault(); commit(); ref.current?.blur(); }
+    if (e.key === 'Enter') { if (isImeEnter(e)) return; e.preventDefault(); commit(); ref.current?.blur(); }
     else if (e.key === 'Escape') { e.preventDefault(); setDraft(null); ref.current?.blur(); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();

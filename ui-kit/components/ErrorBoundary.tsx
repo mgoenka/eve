@@ -16,8 +16,12 @@ export interface ErrorBoundaryProps {
    * What "Reset saved data" clears. Default: all localStorage + sessionStorage of this origin
    * (each app has its own origin) and the service-worker caches. Pass key names / prefixes ending in '*' to limit it.
    * Keys the kit's backup syncs are only reset on this device (the backup brings them back; other devices keep them).
+   * [] = nothing to erase: the button is not shown.
    */
   resetKeys?: string[];
+  /** Never erased by Reset, also when everything else is (key names / prefixes ending in '*'): the person's own data
+   *  (a journal, entries) that a crash must not cost them when there is no backup. */
+  keepKeys?: string[];
   /** Custom fallback. */
   fallback?: (error: Error, reset: () => void) => ReactNode;
   onError?: (error: Error, info: ErrorInfo) => void;
@@ -63,7 +67,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
             <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-mg bg-mg-gold px-4 py-2.5 font-semibold text-mg-on-gold hover:bg-mg-gold-hover">
               Reload
             </button>
-            {this.state.confirmReset ? (
+            {this.props.resetKeys && !this.props.resetKeys.length ? null : this.state.confirmReset ? (
               <div className="rounded-mg border border-mg-danger/40 bg-mg-danger/10 p-3 text-left">
                 <p className="text-sm text-mg-text">
                   This erases what this app saved on this device (progress, settings, saved items). It can&rsquo;t be undone.
@@ -72,7 +76,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
                   <button
                     type="button"
                     autoFocus
-                    onClick={() => { void clearSavedData(this.props.resetKeys).then(() => window.location.reload()); }}
+                    onClick={() => { void clearSavedData(this.props.resetKeys, this.props.keepKeys).then(() => window.location.reload()); }}
                     className="min-h-11 flex-1 rounded-mg bg-mg-danger px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
                   >
                     Erase and reload

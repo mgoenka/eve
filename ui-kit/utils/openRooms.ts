@@ -6,7 +6,7 @@
  *  - nearby: rooms nearby Android phones offer with no internet (utils/nearby.ts browseNearby; the Android app only).
  * watchOpenRooms keeps that list fresh every 15 s while the page is visible (every minute after 10 idle minutes); components/OpenRooms.tsx shows it.
  */
-import { roomCodeKey } from './names';
+import { graphemes, roomCodeKey } from './names';
 import { browseNearby, type NearbyRoomSeen } from './nearby';
 import { recentRooms } from './recentRooms';
 
@@ -47,7 +47,7 @@ export function parseServerRooms(v: unknown): ServerRoom[] {
     const x = r as { code?: unknown; players?: unknown; label?: unknown };
     if (typeof x.code !== 'string' || !x.code || roomCodeKey(x.code) !== x.code) continue;
     const players = typeof x.players === 'number' && Number.isFinite(x.players) && x.players > 0 ? Math.floor(x.players) : 0;
-    const label = typeof x.label === 'string' ? Array.from(x.label.replace(/[\u0000-\u001f\u007f<>]+/g, ' ').trim()).slice(0, 40).join('').trim() : '';
+    const label = typeof x.label === 'string' ? graphemes(x.label.replace(/[\u0000-\u001f\u007f<>]+/g, ' ').trim()).slice(0, 40).join('').trim() : '';
     out.push(label ? { code: x.code, players, label } : { code: x.code, players });
   }
   return out;

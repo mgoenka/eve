@@ -6,7 +6,7 @@
  * again) and shows playerStats() / playerStatsNote() on its results or setup screen. Names match whatever the case
  * (nameKey), like everywhere else. Nothing leaves the device unless the app adds the key to its backup.
  */
-import { nameKey } from './names';
+import { fitLength, nameKey } from './names';
 import { readJson, safeSet } from './storage';
 
 export interface PlayerStats {
@@ -58,7 +58,7 @@ function load(app: string): Store {
       const wins = Math.min(games, nonNeg(p.wins));
       const bestStreak = Math.min(wins, nonNeg(p.bestStreak));
       out.players[k] = {
-        name: typeof p.name === 'string' && p.name.trim() ? p.name.slice(0, 40) : k,
+        name: typeof p.name === 'string' && p.name.trim() ? fitLength(p.name, 40) : k,
         games,
         wins,
         streak: Math.min(bestStreak, nonNeg(p.streak)),
@@ -99,7 +99,7 @@ export function recordGameResult(app: string, gameId: string, players: readonly 
     const old = s.players[k];
     const streak = won ? (old?.streak ?? 0) + 1 : 0;
     s.players[k] = {
-      name: String(p.name).trim().slice(0, 40) || k,
+      name: fitLength(String(p.name).trim(), 40) || k,
       games: (old?.games ?? 0) + 1,
       wins: (old?.wins ?? 0) + (won ? 1 : 0),
       streak,
@@ -138,8 +138,8 @@ export function renamePlayerStats(app: string, from: string, to: string): void {
   if (!old) return;
   const cur = s.players[b];
   s.players[b] = cur
-    ? { name: String(to).trim().slice(0, 40), games: cur.games + old.games, wins: cur.wins + old.wins, streak: cur.lastAt >= old.lastAt ? cur.streak : old.streak, bestStreak: Math.max(cur.bestStreak, old.bestStreak), best: cur.best === null ? old.best : old.best === null ? cur.best : Math.max(cur.best, old.best), lastAt: Math.max(cur.lastAt, old.lastAt) }
-    : { ...old, name: String(to).trim().slice(0, 40) };
+    ? { name: fitLength(String(to).trim(), 40), games: cur.games + old.games, wins: cur.wins + old.wins, streak: cur.lastAt >= old.lastAt ? cur.streak : old.streak, bestStreak: Math.max(cur.bestStreak, old.bestStreak), best: cur.best === null ? old.best : old.best === null ? cur.best : Math.max(cur.best, old.best), lastAt: Math.max(cur.lastAt, old.lastAt) }
+    : { ...old, name: fitLength(String(to).trim(), 40) };
   delete s.players[a];
   save(app, s);
 }

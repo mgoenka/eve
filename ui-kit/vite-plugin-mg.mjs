@@ -4,6 +4,8 @@
  * Vite plugin for the kit (plain JS so app tsconfigs don't need @types/node):
  *   - preloads the kit's two main woff2 fonts in the built index.html (hashed URLs)
  *   - writes dist/sw.js from ui-kit/sw-template.js (or your own swSrc) with the precache list + version injected
+ *   - adds ui-kit/boot.js as /mg-boot.js (a start-up error before the app mounts shows Reload / Reset instead of the
+ *     splash forever; boot: { resetKeys, keepKeys } as the ErrorBoundary's; boot: false turns it off),
  *   - adds ui-kit/pulse.js as /mg-pulse.js (anonymous usage counts, see server-kit/pulse); pulse: false turns it off,
  *     pulse: { endpoint } sends beacons elsewhere (apps without a /api/pulse route of their own)
  *
@@ -255,7 +257,7 @@ export async function precompressAssets(outDir, assetsDir = 'assets') {
 }
 
 /**
- * @param {{ sw?: boolean | { swSrc?: string, swDest?: string, include?: RegExp, exclude?: RegExp[], extra?: string[], lazyMaxBytes?: number }, preloadFonts?: boolean | { display?: boolean, body?: boolean }, kitPure?: boolean, pulse?: boolean | { endpoint?: string }, seo?: false | { type?: 'VideoGame' | 'WebApplication', category?: string, play?: string, genre?: string, prerender?: boolean }, precompress?: boolean }} [options]
+ * @param {{ sw?: boolean | { swSrc?: string, swDest?: string, include?: RegExp, exclude?: RegExp[], extra?: string[], lazyMaxBytes?: number }, preloadFonts?: boolean | { display?: boolean, body?: boolean }, kitPure?: boolean, pulse?: boolean | { endpoint?: string }, boot?: false | { resetKeys?: string[], keepKeys?: string[] }, seo?: false | { type?: 'VideoGame' | 'WebApplication', category?: string, play?: string, genre?: string, prerender?: boolean }, precompress?: boolean }} [options]
  * @returns {any[]}
  */
 export function mgKit(options = {}) {
@@ -321,6 +323,29 @@ export function mgKit(options = {}) {
         handler(html) {
           if (/<meta[^>]+name=["']mg-built["']/i.test(html)) return;
           return [{ tag: 'meta', attrs: { name: 'mg-built', content: new Date().toISOString() }, injectTo: 'head' }];
+        },
+      },
+    },
+    {
+      // A start-up error before the app mounts (round 13): a message with Reload / Reset instead of the splash forever.
+      name: 'mg-kit:boot',
+      apply: 'build',
+      generateBundle() {
+        if (options.boot === false) return;
+        // @ts-ignore Rollup plugin context
+        this.emitFile({ type: 'asset', fileName: 'mg-boot.js', source: readFileSync(join(HERE, 'boot.js'), 'utf8') });
+      },
+      transformIndexHtml: {
+        order: 'post',
+        /** @param {string} _html @param {any} ctx */
+        handler(_html, ctx) {
+          if (options.boot === false || !ctx.bundle) return;
+          const b = typeof options.boot === 'object' ? options.boot : {};
+          /** @type {Record<string, string>} */
+          const attrs = { src: base + 'mg-boot.js' };
+          if (b.resetKeys && b.resetKeys.length) attrs['data-reset-keys'] = JSON.stringify(b.resetKeys);
+          if (b.keepKeys && b.keepKeys.length) attrs['data-keep-keys'] = JSON.stringify(b.keepKeys);
+          return [{ tag: 'script', attrs, injectTo: 'head-prepend' }];
         },
       },
     },

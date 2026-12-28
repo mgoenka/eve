@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../utils/cx';
+import { isImeEnter } from '../utils/keyShortcut';
 import { JOIN_NEARBY_HINT, JOIN_NETWORK_HINT, JOIN_OFFLINE_HINT } from '../utils/joinCode';
 import { nearbyAvailable } from '../utils/nearby';
 import { copyToClipboard, shareOrCopy } from '../utils/share';
@@ -146,7 +147,7 @@ export function RoomChip({ code, label = 'Room', icon, joinUrl, onQr, copy = tru
           spellCheck={false}
           onBlur={save}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); save(); }
+            if (e.key === 'Enter' && !isImeEnter(e)) { e.preventDefault(); save(); }
             else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
           }}
           className="h-9 w-[10ch] min-w-0 rounded-full border border-mg-gold/50 bg-mg-surface px-2 font-mono text-base font-bold text-mg-gold focus:outline-none focus:ring-2 focus:ring-mg-gold"

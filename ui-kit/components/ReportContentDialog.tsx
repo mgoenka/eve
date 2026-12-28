@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { cx } from '../utils/cx';
+import { truncateText } from '../utils/names';
 import { FetchError } from '../utils/fetchJson';
 import { REPORT_LIMITS, REPORT_REASONS, reportContent } from '../utils/reportContent';
 import type { ReportReason } from '../utils/reportContent';
@@ -77,9 +78,8 @@ export function ReportContentDialog({ open, onClose, app, kind, content, title =
     }
   };
 
-  // Whole characters (a UTF-16 cut could leave half an emoji, shown as "�").
-  const chars = Array.from(snapshot);
-  const preview = chars.length > 180 ? chars.slice(0, 180).join('').trimEnd() + '…' : snapshot;
+  // Whole characters (a UTF-16 cut could leave half an emoji, shown as "�"; a code-point cut a lone vowel sign).
+  const preview = truncateText(snapshot, 180);
   // A radio group: arrow keys move the choice (and focus), and only the chosen one (or the first) is a Tab stop.
   // No wrap-around: past the first / last option the key is left alone, so a TV remote's D-pad (which has no Tab)
   // goes on to the note and Send instead of circling the options for ever.

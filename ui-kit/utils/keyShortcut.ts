@@ -56,6 +56,17 @@ export function createKeyShortcut(key: ShortcutKey, handler: (e: KeyboardEvent) 
   };
 }
 
+/**
+ * An Enter that only finishes an IME's word (Hindi / Marathi transliteration such as Google Input Tools turning "rahul"
+ * into "राहुल", Chinese / Japanese candidates), not "done": a field that saves on Enter must wait, or it saves the
+ * half-typed Latin letters. React: pass the event (its nativeEvent is read). keyCode 229 is what Chrome sends while
+ * an IME holds the key.
+ */
+export function isImeEnter(e: { isComposing?: boolean; keyCode?: number; nativeEvent?: { isComposing?: boolean; keyCode?: number } }): boolean {
+  const n = e.nativeEvent ?? e;
+  return !!(n.isComposing || e.isComposing || n.keyCode === 229 || e.keyCode === 229);
+}
+
 /** TV remotes' Back: Android TV / Fire TV ('GoBack', 'BrowserBack'), Samsung Tizen ('XF86Back', keyCode 10009), LG webOS (keyCode 461). */
 const BACK_KEYS = new Set(['GoBack', 'BrowserBack', 'XF86Back']);
 const BACK_KEY_CODES = new Set([461, 10009]);
