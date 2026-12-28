@@ -43,7 +43,9 @@ export default defineConfig({
     // public/fonts/ belongs to the pitch and architecture pages only: not precached with the planner. Nor are
     // Cormorant's Cyrillic and Vietnamese subsets (114 KB the English UI never draws; the browser still fetches one
     // by its unicode-range if a name needs it). Latin and Latin Extended stay, for accented city and venue names offline.
-    mgKit({ preloadFonts: false, sw: { exclude: [/^fonts\//, /cormorant-garamond-(cyrillic|cyrillic-ext|vietnamese)-/] }, seo: { type: 'WebApplication', category: 'LifestyleApplication', play: 'com.mohitgoenka.eve' } } as Parameters<typeof mgKit>[0]),
+    mgKit({ preloadFonts: false, sw: { exclude: [/^fonts\//, /cormorant-garamond-(cyrillic|cyrillic-ext|vietnamese)-/] }, seo: { type: 'WebApplication', category: 'LifestyleApplication', play: 'com.mohitgoenka.eve' },
+      // The start-up error screen (mg-boot.js) resets what index.tsx's ErrorBoundary resetKeys does.
+      boot: { resetKeys: ['eve.*', 'eve:*'] } } as Parameters<typeof mgKit>[0]),
     preloadFonts(),
   ],
   build: {
