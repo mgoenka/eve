@@ -2,7 +2,7 @@
 /**
  * Test helpers (not for app code): a room's rules run in process on the kit's LocalServer while the clock jumps,
  * the "host away for minutes" cases (a phone locked, a laptop asleep, a clock moved) that real timers never reach in
- * a test. Bingo's tests/sleepClaim.test.ts is the worked example; in an app's node --test file:
+ * a test. Bingo's bingo/tests/sleepClaim.test.ts is the worked example; in an app's node --test file:
  *
  *   const clock = jumpClock();                       // Date.now() moves with clock.jump(ms); real timers unref'd
  *   const server = new LocalServer();

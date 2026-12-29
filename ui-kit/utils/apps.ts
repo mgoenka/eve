@@ -22,7 +22,8 @@ export interface CatalogApp {
   emoji: string;
 }
 
-/** Every public app, for cross-promotion. Keep in sync with native-apps/scripts/android-apps.json. */
+/** Every public app, for cross-promotion. Keep in sync with native-apps/scripts/android-apps.json (web-only apps such as
+ * Joy have no `play` and appear on the web only). */
 export const APPS: CatalogApp[] = [
   { id: 'codenames', name: 'Covert', url: 'https://covert.mohitgoenka.com/', play: 'com.mohitgoenka.covert', kind: 'game', party: true, emoji: '🕵️', blurb: 'Team word spy game for 4+' },
   { id: 'familyfeud', name: 'Faceoff', url: 'https://faceoff.mohitgoenka.com/', play: 'com.mohitgoenka.faceoff', kind: 'game', party: true, emoji: '📋', blurb: 'Guess the top survey answers' },
@@ -41,6 +42,8 @@ export const APPS: CatalogApp[] = [
   { id: 'travel', name: 'Travel', url: 'https://travel.mohitgoenka.com/', play: 'com.mohitgoenka.travel', kind: 'tool', emoji: '✈️', blurb: 'Day-by-day trip plans' },
   { id: 'fit', name: 'Fit', url: 'https://fit.mohitgoenka.com/', play: 'com.mohitgoenka.fit', kind: 'tool', emoji: '💪', blurb: 'Meals and workouts that fit' },
   { id: 'eve', name: 'Eve', url: 'https://eve.mohitgoenka.com/', play: 'com.mohitgoenka.eve', kind: 'tool', emoji: '🌙', blurb: 'Plan a night out' },
+  // Web only (no Play app): the Android and iOS apps leave it out (inStore), the website lists it with the other tools.
+  { id: 'joy', name: 'Joy', url: 'https://joy.mohitgoenka.com/', kind: 'tool', emoji: '🔮', blurb: 'Tarot, stars and a journal' },
 ];
 
 const hostOf = (u: string) => {
