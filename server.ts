@@ -12,7 +12,7 @@ import { AgentRuntime, buildEveBrainAgent } from './agent';
 import * as firestore from './lib/firestore';
 import * as stripeLib from './lib/stripe';
 import * as instagramLib from './lib/instagram';
-import { notableNight } from './lib/notableNights';
+import { notableNightPromptLine } from './lib/notableNights';
 import { openTableUrl, resyUrl, tockUrl } from './lib/reservations';
 import { TtlCache, cacheKey } from './lib/ttlCache';
 import {
@@ -1225,9 +1225,8 @@ app.post('/api/plan-experience/skeleton', metered('plan', estSkeleton, async (re
           ? 'TOMORROW NIGHT'
           : `the night of ${target.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}`;
     whenLine = `Date: this plan is for ${dayLabel}. Consider day-of-week vibe (Tuesdays are quiet, Saturdays are busy) and pick venues that will plausibly be open and good that night.`;
-    // New Year's Eve, Christmas, Valentine's Day…: bookings, set menus, closures, a midnight countdown.
-    const night = notableNight(whenISO);
-    if (night) whenLine += `\nIt is ${night.name}. ${night.note}`;
+    // New Year's Eve, Christmas, Valentine's Day, Diwali, Holi…: bookings, set menus, closures, a midnight countdown.
+    whenLine += notableNightPromptLine(whenISO);
   }
 
   // Specials posted in this area (newest first). Only verified ones (posted from the device that connected the

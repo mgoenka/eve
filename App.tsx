@@ -18,7 +18,7 @@ const APP_RULES: RuleSection[] = [
     icon: '🌙',
     items: [
       'Pick a place (or tap the pin to use your location), a vibe, date, start time and how long the evening should run. Longer evenings get more stops.',
-      'On a night that changes how evenings go (New Year’s Eve, New Year’s Day, Valentine’s Day, Halloween, Christmas Eve and Christmas Day), the date says so and Eve plans for it: booking ahead and set menus, places that stay open, and on New Year’s Eve a spot to see in midnight when the evening runs that late.',
+      'On a night that changes how evenings go (New Year’s Eve, New Year’s Day, Valentine’s Day, Halloween, Christmas Eve, Christmas Day, Diwali and Holi), the date says so and Eve plans for it: booking ahead and set menus, places that stay open, and on New Year’s Eve a spot to see in midnight when the evening runs that late.',
       'Set party size, budget per person, dietary needs and a cuisine if you have one, or just tell Eve what you want in your own words.',
       'The budget is in your own money: Eve starts with your device’s currency (₹ in India, $ in the US); tap the sign next to the budget to pick another. A shared or saved evening keeps the money it was planned in.',
       'Tap Plan my evening. Surprise me keeps what you filled in and lets Eve pick the rest. The sample chips fill the form for you.',
